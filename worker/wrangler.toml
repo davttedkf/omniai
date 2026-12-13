@@ -5,8 +5,8 @@ compatibility_date = "2026-12-13"
 # Bind a KV namespace for per-user/IP rate limiting before deployment.
 [[kv_namespaces]]
 binding = "RATE_LIMIT"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "cfut_KgmbtqjVv4f9asqh9TvnJ2VCyqmONG0LzeQgJwX4cd658102"
 
 # Non-secret configuration. Set this to the exact production origin; no wildcards.
 [vars]
-ALLOWED_ORIGIN = "https://REPLACE_WITH_YOUR_OMNI_DOMAIN"
+ALLOWED_ORIGIN = "https://davttedkf.github.io/omniai/"
