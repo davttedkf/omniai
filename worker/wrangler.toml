@@ -5,7 +5,7 @@ compatibility_date = "2026-12-13"
 # Bind a KV namespace for per-user/IP rate limiting before deployment.
 [[kv_namespaces]]
 binding = "RATE_LIMIT"
-id = "cfut_KgmbtqjVv4f9asqh9TvnJ2VCyqmONG0LzeQgJwX4cd658102"
+id = "56fae60ab8b540748c2702c65d65e690"
 
 # Non-secret configuration. Set this to the exact production origin; no wildcards.
 [vars]
