@@ -1,0 +1,12 @@
+name = "omniai-image-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-13"
+
+# Bind a KV namespace for per-user/IP rate limiting before deployment.
+[[kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Non-secret configuration. Set this to the exact production origin; no wildcards.
+[vars]
+ALLOWED_ORIGIN = "https://REPLACE_WITH_YOUR_OMNI_DOMAIN"

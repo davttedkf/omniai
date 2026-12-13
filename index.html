@@ -478,6 +478,7 @@
     border-left: 2px solid var(--border-strong);
   }
   .code-note .lucide { width: 13px; height: 13px; color: var(--faint); margin-top: 2px; flex: none; }
+  .thinking-label { display: inline-block; margin-left: 8px; color: var(--muted); font-size: 12px; vertical-align: middle; }
 
   /* ============ composer ============ */
   .composer-zone {
@@ -530,6 +531,34 @@
   .model-btn:hover { background: var(--surface-2); color: var(--text); }
   .model-btn .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .model-btn .lucide { width: 13px; height: 13px; opacity: .8; }
+
+  .think-btn {
+    display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 9px;
+    border-radius: 9px; color: var(--muted); font-size: 12px; font-weight: 600;
+    transition: background .15s, color .15s, box-shadow .15s;
+  }
+  .think-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+  .think-btn.on { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(91, 140, 255, .25); }
+  .think-btn:disabled { cursor: not-allowed; opacity: .48; }
+  .think-btn .lucide { width: 15px; height: 15px; }
+
+  .image-card { width: min(100%, 620px); overflow: hidden; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-sm); }
+  .image-stage { position: relative; aspect-ratio: 1 / 1; background: var(--surface-2); overflow: hidden; }
+  .image-stage.loading::before { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, var(--surface-2) 15%, var(--surface-3) 40%, var(--accent-soft) 50%, var(--surface-3) 60%, var(--surface-2) 85%); background-size: 240% 100%; animation: image-shimmer 1.8s ease-in-out infinite; }
+  .image-stage img { width: 100%; height: 100%; display: block; object-fit: cover; opacity: 0; transition: opacity .35s ease; }
+  .image-stage.ready img { opacity: 1; }
+  .image-status { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; gap: 8px; text-align: center; color: var(--text); font-size: 13px; font-weight: 600; }
+  .image-status .lucide { margin: 0 auto; color: var(--accent); }
+  .image-stage.ready .image-status { opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+  .image-meta { display: flex; align-items: center; gap: 8px; padding: 10px 11px; }
+  .image-meta span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+  .image-action { display: inline-flex; align-items: center; gap: 5px; padding: 6px 7px; border-radius: 8px; font-size: 11.5px; color: var(--muted); }
+  .image-action:hover { color: var(--text); background: var(--surface-2); }
+  .image-action .lucide { width: 14px; height: 14px; }
+  @keyframes image-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+  @media (prefers-reduced-motion: reduce) { .image-stage.loading::before { animation: none; } .image-stage img { transition: none; } }
+  body.reduce-motion .image-stage.loading::before { animation: none; }
+  body.reduce-motion .image-stage img { transition: none; }
 
   .send-btn {
     width: 34px; height: 34px; border-radius: 999px;
@@ -1562,6 +1591,11 @@
             <i data-lucide="chevron-down"></i>
           </button>
 
+          <button class="think-btn" id="thinkBtn" type="button" aria-pressed="false"
+                  title="Use supported Ollama reasoning when it is available" disabled>
+            <i data-lucide="brain-circuit"></i><span>Think</span>
+          </button>
+
           <button class="icon-btn" id="micBtn" title="Dictate" aria-label="Dictate">
             <i data-lucide="mic"></i>
           </button>
@@ -1983,6 +2017,13 @@ const chipsEl = $('chips');
 const toastEl = $('toast');
 const micBtn = $('micBtn');
 const recentList = $('recentList');
+const thinkBtn = $('thinkBtn');
+
+// Public deployment configuration only. Never put Cloudflare credentials here.
+// `sessionToken` must be issued by a real server-side auth service, not localStorage.
+const omniConfig = window.OMNI_CONFIG || {};
+const IMAGE_API_URL = omniConfig.imageApiUrl || '/api/images';
+const OLLAMA_URL = String(omniConfig.ollamaUrl || 'http://localhost:11434').replace(/\/$/, '');
 
 const CDN = [
   'https://esm.run/@mlc-ai/web-llm',
@@ -1996,14 +2037,16 @@ const state = {
   busy: false,
   aborted: false,
   files: [],
-  chatId: null
+  chatId: null,
+  abortController: null,
+  ollama: { checked: false, models: [], capabilities: new Map() }
 };
 
 const prefs = (() => {
   try {
-    return Object.assign({ enterSend: true, reduceMotion: false }, JSON.parse(localStorage.getItem('omni_prefs') || '{}'));
+    return Object.assign({ enterSend: true, reduceMotion: false, think: false }, JSON.parse(localStorage.getItem('omni_prefs') || '{}'));
   } catch (e) {
-    return { enterSend: true, reduceMotion: false };
+    return { enterSend: true, reduceMotion: false, think: false };
   }
 })();
 function savePrefs() {
@@ -2104,7 +2147,7 @@ function persistSession() {
     id,
     title,
     updated: Date.now(),
-    messages: state.thread.map((m) => ({ role: m.role, text: m.text, prompt: m.prompt, files: m.files, note: m.note }))
+    messages: state.thread.map((m) => ({ role: m.role, text: m.text, prompt: m.prompt, files: m.files, note: m.note, image: m.image, imagePrompt: m.imagePrompt }))
   };
   const i = sessions.findIndex((s) => s.id === id);
   if (i === -1) sessions.unshift(rec); else sessions[i] = rec;
@@ -2188,6 +2231,7 @@ function openSession(id) {
   chatEl.innerHTML = '';
   state.thread.forEach((m) => {
     if (m.role === 'user') addUser(m.text, m.files);
+    else if (m.image) restoreImageMessage(m.imagePrompt || m.text, m.image);
     else addAssistant(m.text, m.note);
   });
   showChat();
@@ -2323,6 +2367,59 @@ input.addEventListener('keydown', (e) => {
   }
 });
 
+/* ---------- Ollama capability discovery + genuine Think ---------- */
+function ollamaModelForSelection() {
+  const mapped = omniConfig.ollamaModels?.[state.label] || omniConfig.ollamaModels?.[state.model];
+  if (mapped) return mapped;
+  const size = state.label.match(/\b(1B|3B|7B)\b/i)?.[1]?.toLowerCase();
+  return state.ollama.models.find((name) => size && name.toLowerCase().includes(size)) || null;
+}
+function supportsThinking(model) {
+  const values = state.ollama.capabilities.get(model)?.values;
+  return Array.isArray(values) && values.some((value) => value !== false);
+}
+function updateThinkControl() {
+  const model = ollamaModelForSelection();
+  const supported = Boolean(model && supportsThinking(model));
+  thinkBtn.disabled = !supported;
+  thinkBtn.classList.toggle('on', Boolean(prefs.think && supported));
+  thinkBtn.setAttribute('aria-pressed', String(Boolean(prefs.think && supported)));
+  thinkBtn.title = supported
+    ? 'Use this Ollama model’s built-in reasoning capability'
+    : 'Think requires a selected Ollama model that supports reasoning';
+}
+async function inspectOllama() {
+  try {
+    const tags = await fetch(OLLAMA_URL + '/api/tags', { signal: AbortSignal.timeout(2500) });
+    if (!tags.ok) throw new Error('Ollama unavailable');
+    const body = await tags.json();
+    state.ollama.models = (body.models || []).map((m) => m.name).filter(Boolean);
+    await Promise.all(state.ollama.models.map(async (model) => {
+      try {
+        const response = await fetch(OLLAMA_URL + '/api/show', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model }), signal: AbortSignal.timeout(2500)
+        });
+        if (!response.ok) return;
+        const details = await response.json();
+        state.ollama.capabilities.set(model, details.thinking || { values: [false] });
+      } catch (_) {}
+    }));
+  } catch (_) {
+    state.ollama.models = [];
+    state.ollama.capabilities.clear();
+  } finally {
+    state.ollama.checked = true;
+    updateThinkControl();
+  }
+}
+thinkBtn.addEventListener('click', () => {
+  if (thinkBtn.disabled) return;
+  prefs.think = !prefs.think;
+  savePrefs();
+  updateThinkControl();
+});
+
 /* ---------- model switcher ---------- */
 function openModelMenu() {
   modelMenu.classList.add('open');
@@ -2355,6 +2452,7 @@ function selectModel(id, name) {
     b.setAttribute('aria-selected', String(b.dataset.model === id)));
   modelMenu.classList.remove('open');
   modelBtn.setAttribute('aria-expanded', 'false');
+  updateThinkControl();
   if (engine) { try { engine.unload(); } catch (e) {} engine = null; loadedId = null; }
 }
 
@@ -2911,6 +3009,116 @@ function cleanReply(text, prompt) {
   return t;
 }
 
+/* ---------- real image generation ---------- */
+function isImageRequest(text) {
+  const t = String(text || '').toLowerCase();
+  return /\b(generate|create|make|draw|render|design)\b[\s\S]{0,80}\b(image|photo|picture|illustration|artwork|wallpaper|portrait|logo)\b/.test(t) ||
+    /\b(image|photo|picture)\b[\s\S]{0,40}\b(of|for)\b/.test(t);
+}
+function createImageMessage(prompt) {
+  const row = document.createElement('div');
+  row.className = 'msg ai working';
+  row.innerHTML = '<div class="ai-mark"><img src="omni-mark.png" alt=""></div><div class="ai-col"></div>';
+  const card = document.createElement('article');
+  card.className = 'image-card';
+  const stage = document.createElement('div');
+  stage.className = 'image-stage loading';
+  stage.innerHTML = '<div class="image-status"><i data-lucide="sparkles"></i><span>Creating your image</span></div>';
+  const image = document.createElement('img');
+  image.alt = prompt;
+  stage.append(image);
+  const meta = document.createElement('div');
+  meta.className = 'image-meta';
+  const label = document.createElement('span');
+  label.textContent = prompt;
+  meta.append(label);
+  card.append(stage, meta);
+  row.querySelector('.ai-col').append(card);
+  chatEl.append(row);
+  paintIcons(); scrollBottom();
+  return { row, card, stage, image, meta };
+}
+function restoreImageMessage(prompt, imageUrl) {
+  const view = createImageMessage(prompt);
+  view.stage.classList.remove('loading'); view.stage.classList.add('ready'); view.row.classList.remove('working');
+  view.image.src = imageUrl;
+  addImageActions(view, prompt, imageUrl);
+}
+function addImageActions(view, prompt, imageUrl) {
+  const makeAction = (icon, label, action) => {
+    const button = document.createElement('button');
+    button.className = 'image-action'; button.type = 'button'; button.title = label;
+    button.innerHTML = `<i data-lucide="${icon}"></i><span>${label}</span>`;
+    button.onclick = action; view.meta.append(button);
+  };
+  makeAction('download', 'Download', () => {
+    const link = document.createElement('a'); link.href = imageUrl; link.download = 'omni-image.jpg'; link.click();
+  });
+  makeAction('rotate-cw', 'Regenerate', () => { if (!state.busy) runImage(prompt, true); });
+  makeAction('maximize-2', 'Expand', async () => {
+    try { await view.card.requestFullscreen?.(); } catch (_) { window.open(imageUrl, '_blank', 'noopener'); }
+  });
+  paintIcons();
+}
+async function runImage(prompt, regenerated = false) {
+  state.busy = true; state.aborted = false; composer.classList.add('busy'); setSendMode('stop'); sendBtn.disabled = false;
+  const view = createImageMessage(prompt);
+  const controller = new AbortController(); state.abortController = controller;
+  try {
+    const token = typeof omniConfig.getSessionToken === 'function' ? await omniConfig.getSessionToken() : omniConfig.sessionToken;
+    const response = await fetch(IMAGE_API_URL, {
+      method: 'POST', signal: controller.signal,
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ prompt })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.image) throw new Error(payload.error || 'Image generation failed.');
+    if (state.aborted) return;
+    view.image.onload = () => { view.stage.classList.remove('loading'); view.stage.classList.add('ready'); view.row.classList.remove('working'); };
+    view.image.src = payload.image;
+    addImageActions(view, prompt, payload.image);
+    state.thread.push({ role: 'assistant', text: regenerated ? 'Regenerated image' : 'Generated image', image: payload.image, imagePrompt: prompt });
+    persistSession();
+  } catch (error) {
+    view.stage.classList.remove('loading'); view.row.classList.remove('working');
+    const status = view.stage.querySelector('.image-status');
+    if (status) status.innerHTML = '<i data-lucide="circle-alert"></i><span>' + escapeHtml(state.aborted ? 'Image generation stopped' : (error?.message || 'Image generation failed.')) + '</span>';
+    paintIcons();
+  } finally {
+    state.abortController = null; state.busy = false; composer.classList.remove('busy'); setSendMode('send'); syncSend(); input.focus();
+  }
+}
+
+/* Ollama returns NDJSON streaming chunks; its `thinking` field is deliberately never rendered. */
+async function runOllamaChat(messages, bubble, signal) {
+  const model = ollamaModelForSelection();
+  if (!model || !supportsThinking(model)) throw new Error('Think is unavailable for this model.');
+  bubble.innerHTML = '<div class="dots"><i></i><i></i><i></i></div><span class="thinking-label">Thinking…</span>';
+  const response = await fetch(OLLAMA_URL + '/api/chat', {
+    method: 'POST', signal, headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model, messages, stream: true, think: true })
+  });
+  if (!response.ok || !response.body) throw new Error('Ollama could not complete this request.');
+  const reader = response.body.getReader(); const decoder = new TextDecoder(); let pending = ''; let full = ''; let lastPaint = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    pending += decoder.decode(value || new Uint8Array(), { stream: !done });
+    const lines = pending.split('\n'); pending = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const chunk = JSON.parse(line);
+      // `chunk.message.thinking` is intentionally consumed but not exposed.
+      const content = chunk.message?.content || '';
+      if (content) {
+        full += content; const now = performance.now();
+        if (now - lastPaint > 55) { lastPaint = now; streamRender(bubble, full, true); if (nearBottom()) scrollBottom(); }
+      }
+    }
+    if (done) break;
+  }
+  return full;
+}
+
 /* ---------- turn ---------- */
 function submit() {
   const text = input.value.trim();
@@ -2940,6 +3148,10 @@ function submit() {
 }
 
 async function run(prompt) {
+  if (isImageRequest(prompt)) {
+    await runImage(prompt);
+    return;
+  }
   const quick = selfAnswer(prompt) || quickReply(prompt);
   if (quick) {
     state.busy = true;
@@ -2956,12 +3168,13 @@ async function run(prompt) {
     return;
   }
 
-  if (!webllm) {
+  const useOllamaThink = prefs.think && Boolean(ollamaModelForSelection() && supportsThinking(ollamaModelForSelection()));
+  if (!useOllamaThink && !webllm) {
     const b = createAiBubble();
     finishAi(b, 'The model library could not load. Check your internet connection and reload.');
     return;
   }
-  if (!hasGPU) {
+  if (!useOllamaThink && !hasGPU) {
     const b = createAiBubble();
     finishAi(b, 'This browser does not support **WebGPU**, which is required to run the model. Chrome, Edge, or Safari 26+ will work.');
     return;
@@ -2971,6 +3184,8 @@ async function run(prompt) {
 
   state.busy = true;
   state.aborted = false;
+  const controller = new AbortController();
+  state.abortController = controller;
   composer.classList.add('busy');
   setSendMode('stop');
   sendBtn.disabled = false;
@@ -2978,8 +3193,6 @@ async function run(prompt) {
   const bubble = createAiBubble(engine && loadedId === state.model ? 'dots' : 'skeleton', note);
 
   try {
-    const eng = await getEngine();
-
     const messages = [
       {
         role: 'system',
@@ -2999,22 +3212,20 @@ async function run(prompt) {
       }))
     ];
 
-    const stream = await eng.chat.completions.create({
-      messages, temperature: 0.6, max_tokens: 900, stream: true
-    });
-
     let full = '';
-    let lastPaint = 0;
-    for await (const chunk of stream) {
-      if (state.aborted) break;
-      const d = chunk.choices?.[0]?.delta?.content || '';
-      if (d) {
-        full += d;
-        const now = performance.now();
-        if (now - lastPaint > 55) {
-          lastPaint = now;
-          streamRender(bubble, full, true);
-          if (nearBottom()) scrollBottom();
+    if (useOllamaThink) {
+      full = await runOllamaChat(messages, bubble, controller.signal);
+    } else {
+      const eng = await getEngine();
+      const stream = await eng.chat.completions.create({ messages, temperature: 0.6, max_tokens: 900, stream: true });
+      let lastPaint = 0;
+      for await (const chunk of stream) {
+        if (state.aborted) break;
+        const d = chunk.choices?.[0]?.delta?.content || '';
+        if (d) {
+          full += d;
+          const now = performance.now();
+          if (now - lastPaint > 55) { lastPaint = now; streamRender(bubble, full, true); if (nearBottom()) scrollBottom(); }
         }
       }
     }
@@ -3034,8 +3245,13 @@ async function run(prompt) {
     }
   } catch (err) {
     console.error(err);
-    finishAi(bubble, 'Error: ' + (err?.message || String(err)) + '\n\nCheck the browser console for details.');
+    if (state.aborted || err?.name === 'AbortError') {
+      finishAi(bubble, '*(Stopped.)*', note);
+    } else {
+      finishAi(bubble, 'Error: ' + (err?.message || String(err)) + '\n\nCheck the browser console for details.');
+    }
   } finally {
+    state.abortController = null;
     state.busy = false;
     composer.classList.remove('busy');
     setSendMode('send');
@@ -3048,6 +3264,7 @@ async function run(prompt) {
 sendBtn.addEventListener('click', () => {
   if (state.busy) {
     state.aborted = true;
+    try { state.abortController?.abort(); } catch (e) {}
     try { engine?.interruptGenerate?.(); } catch (e) {}
     return;
   }
@@ -3414,6 +3631,8 @@ $('logoutBtn').addEventListener('click', logout);
   const saved = (() => { try { return localStorage.getItem('omni_theme'); } catch (e) { return null; } })();
   applyTheme(saved || 'system');
   applyPrefs();
+  updateThinkControl();
+  inspectOllama();
 
   initAuth();
   setSendMode('send');
