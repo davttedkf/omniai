@@ -59,37 +59,14 @@
     try { window.showToast(msg, icon || 'fa-circle-info'); } catch (e) {}
   }
 
-  
-async function buildEngine(id) {
-  var webllm = await import('https://esm.run/@mlc-ai/web-llm');
-
-  // Preserve WebLLM's built-in model definitions.
-  var appConfig = Object.assign(
-    {},
-    webllm.prebuiltAppConfig,
-    {
-      cacheBackend: 'indexeddb'
-    }
-  );
-
-  console.log('[omni-webllm] Initializing:', id);
-  console.log('[omni-webllm] Cache backend: IndexedDB');
-
-  return webllm.CreateMLCEngine(id, {
-    appConfig: appConfig,
-
-    initProgressCallback: function (p) {
-      var t = (p && p.text)
-        ? String(p.text)
-        : 'Loading local model…';
-
-      pill(t.length > 52 ? t.slice(0, 52) + '…' : t);
-
-      console.log('[omni-webllm] Progress:', t);
-    }
-  });
-}
-
+  async function buildEngine(id) {
+    var webllm = await import('https://esm.run/@mlc-ai/web-llm');
+    return webllm.CreateMLCEngine(id, {
+      initProgressCallback: function (p) {
+        var t = (p && p.text) ? String(p.text) : 'Loading local model…';
+        pill(t.length > 52 ? t.slice(0, 52) + '…' : t);
+      }
+    });
   }
 
   function getEngine() {
