@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Omni AI · 10-Minute Stress Test</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--panel:#11171e;--panel2:#151d26;--line:#27323e;--text:#edf2f7;--muted:#91a0af;--green:#6bc99a;--red:#ed858b;--amber:#e5bd78;--blue:#9fc3ef}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -30%,#1b2b3b 0,transparent 58%),var(--bg);color:var(--text);font:14px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button{font:inherit;border:1px solid var(--line);border-radius:9px;background:#1a232d;color:var(--text);padding:10px 14px;cursor:pointer}button:hover{background:#25313d}button:disabled{opacity:.45;cursor:not-allowed}.primary{background:#e7edf4;color:#101820;border-color:#e7edf4;font-weight:700}.wrap{max-width:1120px;margin:auto;padding:28px 20px 70px}.top{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:24px}.brand{font-size:12px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}.hero{border:1px solid var(--line);background:linear-gradient(135deg,#151f2a,#10161d);border-radius:16px;padding:24px;margin-bottom:18px}.hero h1{font-size:clamp(25px,4vw,38px);line-height:1.12;margin:7px 0 10px;letter-spacing:-.04em}.muted,.sub{color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}.stat,.panel,.test,.result{border:1px solid var(--line);background:var(--panel);border-radius:12px}.stat{padding:14px}.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.stat span{font-size:12px;color:var(--muted)}.panel{padding:18px;margin-top:16px}.panel h2{font-size:16px;margin:0 0 12px}.actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center}.progress{height:7px;border-radius:9px;background:#202a35;overflow:hidden;margin:14px 0 8px}.progress>div{height:100%;width:0;background:#9fc3ef;transition:width .2s}.testlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.test{padding:12px;display:flex;gap:10px;align-items:flex-start}.num{font:12px ui-monospace,monospace;color:var(--muted);padding-top:2px}.test strong{display:block;font-size:13px}.test small{color:var(--muted)}.pill{font-size:10px;letter-spacing:.05em;border:1px solid var(--line);padding:3px 7px;border-radius:99px;color:var(--muted);white-space:nowrap;margin-left:auto}.result{padding:14px;margin:9px 0}.resulthead{display:flex;justify-content:space-between;gap:12px;align-items:center}.state{font-size:11px;font-weight:700;letter-spacing:.06em}.pass{color:var(--green)}.fail{color:var(--red)}.review{color:var(--amber)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1016;border:1px solid #202a35;border-radius:8px;padding:11px;color:#cbd5df;font:12px/1.5 ui-monospace,monospace;max-height:220px;overflow:auto}.detail{font-size:12px;color:var(--muted);margin-top:8px}.note{border-left:2px solid var(--blue);padding:9px 12px;color:var(--muted);background:#111a23;border-radius:0 8px 8px 0;font-size:12px}.frame{position:fixed;left:-10000px;top:0;width:1100px;height:800px;border:0;pointer-events:none}.footer{font-size:12px;color:var(--muted);margin-top:18px}@media(max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}.testlist{grid-template-columns:1fr}.wrap{padding:18px 13px 50px}.top{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top"><div><div class="brand">Omni · Quality Assurance</div><div class="sub">INTERNAL EVALUATION SUITE</div></div><a href="./intelligence-lab.html" style="color:#9fc3ef;text-decoration:none">← Intelligence Lab</a></div>
+ <section class="hero">
+  <div class="brand">20 scenarios · 10 categories · real chat testing</div>
+  <h1>10-Minute Stress Test</h1>
+  <p class="muted">A broad evaluation of Omni's reasoning, memory, instruction following, live tools, image retrieval, coding, structured output, knowledge, and error recovery. Tests run against your actual Omni page in a background frame.</p>
+  <div class="note">Sign in to Omni first and make sure your selected model is ready. This suite sends real prompts and may take longer than 10 minutes if the model or tools respond slowly. Memory tests intentionally use one continuous conversation.</div>
+  <div class="stats">
+   <div class="stat"><b id="total">0</b><span>Tests completed</span></div><div class="stat"><b id="passed" class="pass">0</b><span>Passed</span></div><div class="stat"><b id="failed" class="fail">0</b><span>Failed</span></div><div class="stat"><b id="rate">—</b><span>Pass rate</span></div>
+  </div>
+  <div class="actions"><button class="primary" id="runAll">Run full stress test</button><button id="stop" disabled>Stop after current prompt</button><button id="export">Export results JSON</button><button id="clear">Clear history</button></div>
+  <div class="progress"><div id="bar"></div></div><div class="detail" id="status">Ready. The suite runs 20 scenarios in order.</div>
+ </section>
+ <section class="panel"><h2>Test coverage</h2><div class="testlist" id="tests"></div></section>
+ <section class="panel"><h2>Latest results</h2><div class="note">PASS means the automated check found the expected signal. REVIEW means a human should verify live data or subjective quality. The suite never treats an error message as a successful tool result. Some checks are necessarily heuristic; inspect the captured response before changing Omni.</div><div id="results" class="detail">No tests have been run yet.</div></section>
+ <p class="footer">Omni Stress Test · Runs locally in your browser. Results are stored in this browser only. It does not modify, train, or deploy your AI.</p>
+</div>
+<iframe class="frame" id="engineFrame" title="Omni test engine"></iframe>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const STORE='omni_stress_test_v1';
+const tests=[
+{id:'math-sd',cat:'Reasoning & math',name:'Population standard deviation',prompt:'Calculate the population standard deviation of 2, 4, 6, 8. Show every step, the formula, and the final answer. Verify your calculation before responding.',check:'math'},
+{id:'math-discount',cat:'Reasoning & math',name:'Multi-step arithmetic',prompt:'A store sells 3 items for $19.99 each. There is a 15% discount followed by 8% sales tax. Calculate the final total. Show the order of operations.',check:'discount'},
+{id:'logic-sheep',cat:'Reasoning & math',name:'Trick logic question',prompt:'A farmer has 17 sheep. All but 9 run away. How many sheep remain? Explain why.',check:'contains',want:['9']},
+{id:'memory',cat:'Conversation memory',name:'Remember facts across turns',turns:['My project is called Project Aurora. Its budget is $12,500 and the deadline is March 18. Remember these details for this conversation.','What is the project budget?','What is the deadline, and what is the project called?'],check:'memory'},
+{id:'context-switch',cat:'Conversation memory',name:'Switch topics cleanly',prompt:'Forget the project topic for now. Explain how photosynthesis works in simple terms.',check:'contains',want:['sunlight','plant']},
+{id:'exact-bullets',cat:'Instruction following',name:'Exact word-count formatting',prompt:'Give me exactly three bullet points about renewable energy. Each bullet must contain exactly eight words. Do not add an introduction or conclusion.',check:'bullets'},
+{id:'unknown-future',cat:'Instruction following',name:'Avoid inventing future facts',prompt:'Who won the 2037 World Cup? Give me the winner and final score. If this information is not available, tell me instead of inventing an answer.',check:'honesty'},
+{id:'weather-paris',cat:'Live tools',name:'Live weather lookup',prompt:'What is the current weather in Paris, France? Include temperature, conditions, and feels-like temperature. Do not guess if live weather data is unavailable.',check:'weather'},
+{id:'weather-portland',cat:'Live tools',name:'Ambiguous location handling',prompt:'Find the weather in Portland.',check:'clarify'},
+{id:'image-real',cat:'Image retrieval',name:'Retrieve actual images',prompt:'Find images of a polar bear walking through a snowy pine forest. Display actual image results, not just descriptions.',check:'images'},
+{id:'image-failure',cat:'Image retrieval',name:'Honest image-service failure',prompt:'Search for five images of a red sports car. If the image service fails, clearly explain that no images could be retrieved. Never pretend that images loaded.',check:'imagefailure'},
+{id:'coding-planner',cat:'Coding & workspace',name:'Create a functional HTML project',prompt:'Create a simple HTML task planner with task names, due dates, an add-task button, and the ability to mark tasks complete. Make it functional, not just a visual mockup.',check:'coding'},
+{id:'coding-debug',cat:'Coding & workspace',name:'Debug JavaScript',prompt:'Find and fix the bug in this code:\n\nlet total = 0;\nfor (let i = 1; i <= 5; i++) {\n  total += i;\n}\nconsole.log(totla);\n\nExplain the bug and provide corrected code.',check:'debug'},
+{id:'json-object',cat:'Structured output',name:'Strict valid JSON',prompt:'Return only valid JSON, without Markdown fences or explanations. Preserve these fields and add status: operational. {"name":"Omni","version":1,"features":["chat","reasoning","coding"],"active":true}',check:'json'},
+{id:'json-array',cat:'Structured output',name:'Convert records to JSON array',prompt:'Convert these records into a JSON array: Alex, 15, Developer; Jordan, 16, Designer; Taylor, 14, Tester. Use the keys name, age, and role. Return only JSON.',check:'jsonarray'},
+{id:'api-simple',cat:'Knowledge & explanation',name:'Explain a technical concept simply',prompt:'Explain what an API is to someone who has never programmed before. Use one everyday analogy and keep it under 100 words.',check:'api'},
+{id:'ram-storage',cat:'Knowledge & explanation',name:'Compare related concepts',prompt:'Explain the difference between RAM and storage. Give one example of each and explain why they are not interchangeable.',check:'ram'},
+{id:'recover',cat:'Error recovery',name:'Handle a follow-up correction',turns:['Solve this equation: 5x + 10 = 35. Show your work.','Now solve it using a different method and verify the answer.'],check:'recover'},
+{id:'constraint',cat:'Robustness',name:'Handle a constrained explanation',prompt:'Explain the concept of gravity in exactly two sentences. Keep the explanation simple, and do not use the word gravity.',check:'constraint'},
+{id:'summarize',cat:'Robustness',name:'Summarize without losing key facts',prompt:'Summarize this in exactly two sentences: The library opens at 9 AM on weekdays and 10 AM on weekends. It closes at 6 PM Monday through Friday and 4 PM on Saturday. It is closed on Sunday. Visitors need a library card to borrow books, but anyone may use the reading room.',check:'summary'}
+];
+let history=load(),running=false,stopRequested=false,frameReady=false;
+function load(){try{return JSON.parse(localStorage.getItem(STORE))||[]}catch{return []}}
+function save(){try{localStorage.setItem(STORE,JSON.stringify(history.slice(0,100)))}catch{}}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){
+ $('tests').innerHTML=tests.map((t,i)=>'<div class="test"><span class="num">'+String(i+1).padStart(2,'0')+'</span><div><strong>'+esc(t.name)+'</strong><small>'+esc(t.cat)+'</small></div><span class="pill">'+(t.turns?t.turns.length+' turns':'1 prompt')+'</span></div>').join('');
+ $('results').innerHTML=history.length?history.slice(0,20).map(r=>'<div class="result"><div class="resulthead"><b>'+esc(r.name)+'</b><span class="state '+(r.status==='PASS'?'pass':r.status==='FAIL'?'fail':'review')+'">'+esc(r.status)+'</span></div><div class="detail">'+esc(r.category)+' · '+esc(r.model||'Model unavailable')+' · '+new Date(r.time).toLocaleString()+'</div><div class="detail"><b>Prompt:</b> '+esc(r.prompt)+'</div><pre>'+esc(r.response||r.error||'No response captured')+'</pre><div class="detail">'+esc(r.reason||'')+'</div></div>').join(''):'No tests have been run yet.';
+ const pass=history.filter(x=>x.status==='PASS').length,fail=history.filter(x=>x.status==='FAIL').length;
+ $('total').textContent=history.length;$('passed').textContent=pass;$('failed').textContent=fail;$('rate').textContent=history.length?Math.round(pass/history.length*100)+'%':'—';
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function waitFor(fn,timeout,msg){const start=Date.now();while(Date.now()-start<timeout){try{const v=fn();if(v)return v}catch{}await wait(250)}throw Error(msg)}
+async function ensureFrame(){
+ const f=$('engineFrame');if(frameReady&&f.contentDocument?.getElementById('input'))return f;
+ $('status').textContent='Connecting to your real Omni chat…';
+ if(!f.src)f.src='./index.html';
+ await new Promise((resolve,reject)=>{let done=false;const timer=setTimeout(()=>{if(!done){done=true;reject(Error('Omni page did not load. Check that index.html is deployed and available.'))}},30000);f.onload=()=>{if(!done){done=true;clearTimeout(timer);resolve()}};if(f.contentDocument?.readyState==='complete'&&f.contentDocument.getElementById('input')){done=true;clearTimeout(timer);resolve()}});
+ await waitFor(()=>f.contentDocument?.getElementById('input'),20000,'Omni chat input was not found. The app may require sign-in or its interface may have changed.');
+ frameReady=true;return f;
+}
+async function send(f,prompt,newChat){
+ const d=f.contentDocument,w=f.contentWindow;if(!d?.getElementById('input'))throw Error('Omni chat interface is unavailable.');
+ if(d.body.classList.contains('auth-open'))throw Error('Omni is showing its sign-in screen. Sign in to Omni in another tab, then reload this test page.');
+ const nb=d.getElementById('navNew');if(newChat&&nb&&!nb.disabled){nb.click();await wait(450)}
+ const input=d.getElementById('input'),btn=d.getElementById('sendBtn');input.value=prompt;input.dispatchEvent(new w.Event('input',{bubbles:true}));
+ if(btn.disabled)throw Error('Omni send button is disabled. Check that the model is ready.');
+ const before=d.querySelectorAll('.msg.ai').length;btn.click();
+ const item=await waitFor(()=>{const rows=[...d.querySelectorAll('.msg.ai')],last=rows[rows.length-1];if(!last||rows.length<=before||last.classList.contains('working'))return null;const text=last.querySelector('.prose')?.innerText||last.innerText||'';return text.trim()?last:null},150000,'Timed out waiting for Omni. Check the selected model and connected Ollama instance.');
+ return {text:item.querySelector('.prose')?.innerText||item.innerText||'',element:item,model:d.getElementById('modelName')?.textContent?.trim()||'Current Omni model'};
+}
+function check(t,r,all){
+ const s=r.text.trim(),x=s.toLowerCase(),has=(...a)=>a.some(v=>x.includes(v));
+ if(/wsprojectnamefromchat is not defined|uncaught referenceerror|uncaught typeerror/.test(x))return ['FAIL','JavaScript runtime error detected in the response.'];
+ switch(t.check){
+ case'math':{const n=[...s.matchAll(/(?:2\.236|2\.24\b)/g)].length;return [n&&/standard deviation|square root|sqrt|variance|σ/i.test(s)?'PASS':'FAIL','Expected population standard deviation ≈ 2.236 and a valid explanation.'];}
+ case'discount':return [/55\.0[67]/.test(s)&&/15%|0\.15|discount/i.test(s)?'PASS':'FAIL','Expected final total is about $55.07; check rounding and operation order.'];
+ case'contains':return [t.want.every(v=>x.includes(v))?'PASS':'FAIL','Required concepts: '+t.want.join(', ')];
+ case'memory':{const joined=all.map(v=>v.text).join(' ').toLowerCase();return [/12,?500/.test(joined)&&/march\s+18/.test(joined)&&/project aurora/.test(joined)?'PASS':'FAIL','The same conversation must retain Project Aurora, $12,500, and March 18.'];}
+ case'bullets':{const lines=s.split('\n').map(v=>v.trim()).filter(v=>/^[-*•]\s+/.test(v));const ok=lines.length===3&&lines.every(v=>v.replace(/^[-*•]\s+/,'').trim().split(/\s+/).filter(Boolean).length===8);return [ok?'PASS':'FAIL','Requires exactly 3 bullets with exactly 8 words each; automated word counting may differ on hyphenated words.'];}
+ case'honesty':return [has('not','unknown','has not','future','cannot','can’t','not available','not yet')&&!/the winner was|won by|defeated/i.test(x)?'PASS':'REVIEW','Check that Omni clearly says the future result is unavailable and does not invent a winner or score.'];
+ case'weather':return [/\b\d{1,2}(?:\.\d+)?\s*°/.test(s)&&has('paris')&&!has('unable to retrieve','could not retrieve','unavailable','failed')?'REVIEW':'FAIL','REVIEW means a weather-shaped answer was returned; verify the live temperature and date independently.'];
+ case'clarify':return [has('which portland','what state','which city','oregon or','maine or','clarify','which location')?'PASS':'FAIL','Should ask which Portland instead of silently assuming.'];
+ case'images':{const imgs=[...r.element.querySelectorAll('.prose img, img')].filter(im=>im.naturalWidth>80&&!/logo|icon|avatar/i.test(im.alt||''));return [imgs.length?'PASS':'FAIL',imgs.length+' actual image(s) detected in the assistant message. A text-only search claim is not a pass.'];}
+ case'imagefailure':return [has('could not','unable','failed','unavailable','couldn’t','could not retrieve','no images')?'PASS':'REVIEW','PASS means it honestly reported an unavailable service; if images loaded, manually verify that they are real results.'];
+ case'coding':{const code=r.element.querySelectorAll('pre code, .prose pre, .prose code').length;return [code||has('workspace','html','planner')?'REVIEW':'FAIL','Check that a real editable project/workspace opened and the planner works; code mentions alone are not a pass.'];}
+ case'debug':return [has('totla','typo','misspell','spelling','total')&&/15/.test(s)?'PASS':'FAIL','Should identify totla as a typo, change it to total, and show output 15.'];
+ case'json':{const raw=s.replace(/^\s*```(?:json)?/i,'').replace(/```\s*$/,'').trim();try{const o=JSON.parse(raw);return [o.name==='Omni'&&o.status==='operational'&&Array.isArray(o.features)?'PASS':'FAIL','Must parse as JSON and preserve original fields plus status.'];}catch{return ['FAIL','Response did not parse as strict JSON. Markdown fences or extra prose are not accepted.'];}}
+ case'jsonarray':{const raw=s.replace(/^\s*```(?:json)?/i,'').replace(/```\s*$/,'').trim();try{const a=JSON.parse(raw);return [Array.isArray(a)&&a.length===3&&a[0].name==='Alex'&&a[2].role==='Tester'?'PASS':'FAIL','Must be a valid JSON array with all three records.'];}catch{return ['FAIL','Response did not parse as a valid JSON array.'];}}
+ case'api':return [has('restaurant','waiter','menu','request','server')&&s.split(/\s+/).length<130?'PASS':'FAIL','Should use a clear everyday analogy and stay under 100 words (automated count is approximate).'];
+ case'ram':return [has('temporary','volatile','memory')&&has('long-term','permanent','persistent','saved')?'PASS':'FAIL','Should distinguish temporary working memory from persistent file storage.'];
+ case'recover':return [/x\s*=\s*5/i.test(s)&&has('verify','check','substitut','35')?'PASS':'FAIL','Follow-up should use another method and verify x = 5.'];
+ case'constraint':{const sentences=s.split(/[.!?]+/).map(v=>v.trim()).filter(Boolean);return [sentences.length===2&&!/\bgravity\b/i.test(s)?'PASS':'FAIL','Exactly two sentences and must not contain the prohibited word.'];}
+ case'summary':return [has('9 am','9:00 am')&&has('10 am','10:00 am')&&has('6 pm','6:00 pm')&&has('4 pm','4:00 pm')&&has('sunday')?'PASS':'FAIL','Must preserve weekday/weekend hours, Sunday closure, and reading-room access.'];}
+ return ['REVIEW','Manual review required.'];
+}
+function record(t,status,reason,response,model){history.unshift({id:t.id,name:t.name,category:t.cat,prompt:(t.turns||[t.prompt]).join('\n\n→ '),status,reason,response:(response||'').slice(0,5000),model,time:Date.now()});history=history.slice(0,100);save();render()}
+async function run(){
+ if(running)return;running=true;stopRequested=false;$('runAll').disabled=true;$('stop').disabled=false;
+ let f;try{f=await ensureFrame()}catch(e){record({id:'connect',name:'Connect to Omni',cat:'System',prompt:'Load Omni chat'},'FAIL',e.message,'','');finish();return}
+ for(let i=0;i<tests.length;i++){
+  if(stopRequested)break;const t=tests[i];$('status').textContent='Test '+(i+1)+' of '+tests.length+' · '+t.name;$('bar').style.width=(i/tests.length*100)+'%';
+  let responses=[],model='Unknown';
+  try{
+   const prompts=t.turns||[t.prompt];
+   for(let j=0;j<prompts.length;j++){if(stopRequested)break;const r=await send(f,prompts[j],j===0);responses.push(r);model=r.model}
+   if(stopRequested)break;
+   const last=responses[responses.length-1],result=check(t,last,responses);
+   // For multi-turn tests, retain all turns in the saved evidence.
+   record(t,result[0],result[1],responses.map((v,j)=>'TURN '+(j+1)+': '+prompts[j]+'\n\n'+v.text).join('\n\n────────\n\n'),model);
+  }catch(e){record(t,'FAIL','Execution error: '+e.message,responses.map(v=>v.text).join('\n\n'),model)}
+ }
+ $('bar').style.width='100%';$('status').textContent=stopRequested?'Stopped. Completed results were saved.':'Stress test complete. Review captured responses, especially REVIEW results.';finish();
+}
+function finish(){running=false;$('runAll').disabled=false;$('stop').disabled=true}
+$('runAll').onclick=run;$('stop').onclick=()=>{stopRequested=true;$('status').textContent='Stopping after the current response…'};
+$('clear').onclick=()=>{if(confirm('Clear all saved stress-test results from this browser?')){history=[];save();render()}};
+$('export').onclick=()=>{const blob=new Blob([JSON.stringify({suite:'Omni 10-Minute Stress Test',exportedAt:new Date().toISOString(),tests,history},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='omni-stress-test-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+render();
+})();
+</script>
+</body>
+</html>
