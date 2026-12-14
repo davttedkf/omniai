@@ -6034,18 +6034,18 @@ function renderImageCard(card, opts) {
   ov.target = '_blank';
   ov.rel = 'noopener noreferrer';
   ov.textContent = 'Openverse';
-  via.append(ov, document.createTextNode('. The license applies to the original work.'));
+  via.append(ov, document.createTextNode(''));
   attrib.append(via);
 
   const foot = intelEl('div', 'img-foot');
   const kind = intelEl('span', 'img-kind');
-  kind.append(iconI('image'), document.createTextNode('Openly licensed photo'));
+  kind.append(iconI('image'), document.createTextNode(''));
   const acts = intelEl('div', 'img-acts');
   const det = document.createElement('button');
   det.type = 'button';
   det.className = 'img-link';
   det.setAttribute('aria-expanded', 'false');
-  det.append(iconI('info'), intelEl('span', '', 'Details'));
+  det.append(iconI('info'), intelEl(''));
   det.onclick = () => {
     const open = attrib.classList.toggle('open');
     det.setAttribute('aria-expanded', String(open));
@@ -6058,7 +6058,6 @@ function renderImageCard(card, opts) {
   dl.append(iconI('download'), intelEl('span', '', 'Download'));
   dl.onclick = () => downloadImageItem(item, card.query);
   acts.append(dl);
-  if (item.landing) acts.append(imgLink('external-link', 'Source', item.landing));
   foot.append(kind, acts);
   wrap.append(foot, attrib);
 
