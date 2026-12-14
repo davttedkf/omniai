@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Omni Intelligence Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--panel:#11171e;--panel2:#151d26;--line:#27323e;--text:#edf2f7;--muted:#91a0af;--green:#6bc99a;--red:#ed858b;--amber:#e5bd78;--blue:#9fc3ef}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -30%,#1b2b3b 0,transparent 58%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button,input,textarea,select{font:inherit}button{border:1px solid var(--line);border-radius:9px;background:#1a232d;color:var(--text);padding:9px 13px;cursor:pointer}button:hover{background:#25313d}button:disabled{opacity:.45;cursor:not-allowed}.primary{background:#e7edf4;color:#101820;border-color:#e7edf4;font-weight:650}.primary:hover{background:#fff}.wrap{max-width:1250px;margin:auto;padding:25px 22px 60px}header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:11px}.mark{width:35px;height:35px;border:1px solid #3b4b5c;border-radius:10px;display:grid;place-items:center;font-weight:800;background:linear-gradient(145deg,#263747,#111820)}h1{font-size:16px;margin:0;letter-spacing:-.3px}.sub,.muted{color:var(--muted);font-size:12px}.head-actions{display:flex;gap:8px;align-items:center}.pill{font-size:10px;color:#a9c8ed;border:1px solid #31475e;padding:4px 8px;border-radius:20px}.intro{padding:26px 0 18px}.intro h2{font-size:25px;letter-spacing:-.8px;margin:0 0 5px}.intro p{margin:0;color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:15px 0 18px}.stat,.panel{background:linear-gradient(180deg,#141b23,#10151b);border:1px solid var(--line);border-radius:13px}.stat{padding:14px}.stat strong{display:block;font-size:25px;letter-spacing:-.8px}.stat span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);gap:13px}.panel{padding:16px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:13px}.panel h3{font-size:13px;margin:0}.tests{display:grid;gap:8px}.test{display:flex;align-items:center;gap:10px;border:1px solid #26313c;background:#121920;border-radius:9px;padding:10px}.test input{accent-color:#a8c9ed}.test-main{min-width:0;flex:1}.test-title{font-weight:620;font-size:13px}.test-desc{font-size:11px;color:var(--muted)}.tag{font-size:10px;color:#aab6c2;border:1px solid #303b47;border-radius:20px;padding:3px 7px;white-space:nowrap}.status{width:8px;height:8px;border-radius:50%;background:#657382;flex:none}.status.pass{background:var(--green)}.status.fail{background:var(--red)}.status.run{background:var(--amber);box-shadow:0 0 10px #e5bd7866}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.progress{height:5px;border-radius:9px;background:#222c36;overflow:hidden;margin-top:13px}.progress i{display:block;height:100%;width:0;background:#a8c9ed;transition:width .2s}.result-list{display:grid;gap:9px}.result{border:1px solid #26313c;border-radius:9px;padding:11px;background:#111820}.result-top{display:flex;justify-content:space-between;gap:10px;align-items:center}.result-title{font-size:12px;font-weight:650}.result-body{font-size:11px;color:var(--muted);margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:130px;overflow:auto}.state{font-size:10px;border-radius:20px;padding:3px 8px}.state.pass{color:var(--green);background:#183126}.state.fail{color:var(--red);background:#351f24}.state.pending{color:var(--muted);background:#202933}.custom{display:grid;gap:8px}.custom input,.custom textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:#0d1319;color:var(--text);padding:10px;outline:none}.custom textarea{min-height:74px;resize:vertical}.custom input:focus,.custom textarea:focus{border-color:#6484a6}.section-label{font-size:11px;color:var(--muted);margin:15px 0 7px}.notice{border:1px solid #35485c;background:#121d28;border-radius:9px;padding:11px;color:#b8c8d8;font-size:11px;margin-top:13px}.notice strong{color:#e3edf7}.empty{color:var(--muted);font-size:12px;text-align:center;padding:22px 8px}.footer{color:#738191;font-size:11px;margin-top:17px}.link{color:#b6d1ef;text-decoration:none}.link:hover{text-decoration:underline}#engineFrame{position:fixed;width:2px;height:2px;left:-10000px;bottom:0;border:0;opacity:.01;pointer-events:none}@media(max-width:850px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.wrap{padding:16px 12px 40px}.head-actions .pill{display:none}.intro h2{font-size:22px}.test{align-items:flex-start}.test .tag{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+ <div class="brand"><div class="mark">O</div><div><h1>Omni Intelligence Lab</h1><div class="sub">Evaluation · Regression · Diagnostics</div></div></div>
+ <div class="head-actions"><span class="pill">DEVELOPER TOOLS</span><a class="link" href="./index.html">Back to Omni AI ↗</a></div>
+</header>
+<section class="intro"><h2>Measure what Omni can actually do.</h2><p>Run real prompts through your existing Omni AI page, inspect failures, and keep a reusable regression suite.</p></section>
+<section class="stats">
+ <div class="stat"><strong id="total">0</strong><span>Tests run · all time</span></div>
+ <div class="stat"><strong id="passed">0</strong><span>Passed</span></div>
+ <div class="stat"><strong id="failed">0</strong><span>Failed</span></div>
+ <div class="stat"><strong id="rate">—</strong><span>Pass rate</span></div>
+</section>
+<div class="layout">
+ <section class="panel">
+  <div class="panel-head"><h3>Evaluation suite</h3><span class="tag" id="suiteCount">0 selected</span></div>
+  <div class="tests" id="tests"></div>
+  <div class="actions"><button class="primary" id="runSelected">Run selected tests</button><button id="runAll">Run full suite</button><button id="stop" disabled>Stop</button></div>
+  <div class="progress"><i id="bar"></i></div>
+  <div class="sub" id="runStatus" style="margin-top:7px">Ready. Tests execute in your browser against the live Omni page.</div>
+  <div class="notice"><strong>How real testing works:</strong> The lab opens your existing <code>index.html</code> in a same-origin background frame and submits prompts through its actual chat interface. Sign in to Omni first if your app requires authentication. Tests can use your selected model and connected Ollama instance.</div>
+  <div class="section-label">Add a custom test</div>
+  <div class="custom">
+   <input id="customName" placeholder="Test name (e.g. Follow-up context)">
+   <textarea id="customPrompt" placeholder="Prompt to send to Omni AI"></textarea>
+   <input id="customExpected" placeholder="Words or phrase expected in the response (optional)">
+   <button id="addCustom">Add custom test</button>
+  </div>
+ </section>
+ <section class="panel">
+  <div class="panel-head"><h3>Latest results</h3><button id="clearResults">Clear history</button></div>
+  <div class="result-list" id="results"><div class="empty">No tests have been run yet.</div></div>
+  <div class="section-label">Improvement workflow</div>
+  <div class="notice" style="margin-top:0"><strong>1 · Reproduce</strong><br>Run a failed prompt again to confirm it is consistent.</div>
+  <div class="notice"><strong>2 · Diagnose</strong><br>Inspect the actual response and identify whether the issue is model quality, intent routing, context, tool integration, or a JavaScript error.</div>
+  <div class="notice"><strong>3 · Fix and prevent regressions</strong><br>Make an approved change in the app or prompt, then rerun the saved test. This lab does not silently edit or deploy your code.</div>
+  <div class="actions"><button id="export">Export results JSON</button><button id="resetTests">Restore default tests</button></div>
+ </section>
+</div>
+<div class="footer">Results and custom tests are stored in this browser on this device. They are not uploaded to a server. A passing result means the response met this test's basic checks, not that every part of the answer is factually correct.</div>
+</div>
+<iframe id="engineFrame" title="Omni test engine" aria-hidden="true"></iframe>
+<script>
+(() => {
+ 'use strict';
+ const $ = id => document.getElementById(id);
+ const STORAGE='omni_intelligence_lab_v1';
+ const defaults=[
+  {id:'math-population',name:'Population standard deviation',category:'Math',prompt:'What is the population standard deviation of 2, 4, 6, and 8? Show the formula and answer.',expected:['2.236','2.24'],kind:'math'},
+  {id:'math-followup',name:'Math follow-up context',category:'Context',prompt:'Explain that calculation in simpler words.',expected:['average','mean','spread','distance','deviation'],kind:'followup',depends:'math-population'},
+  {id:'weather-paris',name:'Weather location lookup · Paris',category:'Weather',prompt:'What is the temperature in Paris, France right now?',expected:['°','temperature','weather','cloud','rain','wind','currently','forecast'],kind:'weather'},
+  {id:'image-search',name:'Image search intent',category:'Images',prompt:'Find images of a snowy bear in a winter forest.',expected:['image','bear','snow','result','photo'],kind:'image'},
+  {id:'coding-planner',name:'Coding workspace creation',category:'Coding',prompt:'Code me a simple HTML planner with tasks and due dates.',expected:['html','planner','task','workspace','code'],kind:'coding'},
+  {id:'json-output',name:'JSON formatting intent',category:'Files',prompt:'Format this conversation as a JSON object and show the JSON in your reply. Do not download or create a file.',expected:['{','json','conversation'],kind:'json'}
+ ];
+ let tests=load('tests',defaults), history=load('history',[]), running=false, stopRequested=false, frameReady=false;
+ function load(k,f){try{const v=JSON.parse(localStorage.getItem(STORAGE+'_'+k));return Array.isArray(v)?v:f.slice()}catch{return f.slice()}}
+ function save(){try{localStorage.setItem(STORAGE+'_tests',JSON.stringify(tests));localStorage.setItem(STORAGE+'_history',JSON.stringify(history.slice(0,100)))}catch{}}
+ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+ function render(){
+  $('tests').innerHTML=tests.map(t=>'<label class="test"><input type="checkbox" data-check="'+esc(t.id)+'" checked><span class="status"></span><span class="test-main"><span class="test-title">'+esc(t.name)+'</span><br><span class="test-desc">'+esc(t.category)+' · '+esc(t.prompt.slice(0,105))+'</span></span><span class="tag">'+esc(t.category)+'</span></label>').join('');
+  $('suiteCount').textContent=tests.length+' tests';
+  $('results').innerHTML=history.length?history.slice(0,14).map(r=>'<div class="result"><div class="result-top"><span class="result-title">'+esc(r.name)+'</span><span class="state '+(r.status==='PASS'?'pass':r.status==='FAIL'?'fail':'pending')+'">'+esc(r.status)+'</span></div><div class="result-body"><b>Prompt:</b> '+esc(r.prompt)+'\n<b>Response:</b> '+esc(r.response||r.error||'No response captured')+'\n<b>Check:</b> '+esc(r.reason||'')+'\n<b>Model:</b> '+esc(r.model||'unknown')+' · '+new Date(r.time).toLocaleString()+'</div></div>').join(''):'<div class="empty">No tests have been run yet.</div>';
+  const pass=history.filter(x=>x.status==='PASS').length,fail=history.filter(x=>x.status==='FAIL').length;
+  $('total').textContent=history.length;$('passed').textContent=pass;$('failed').textContent=fail;$('rate').textContent=history.length?Math.round(pass/history.length*100)+'%':'—';
+ }
+ function selected(){return [...document.querySelectorAll('[data-check]:checked')].map(x=>tests.find(t=>t.id===x.dataset.check)).filter(Boolean)}
+ async function ensureFrame(){
+  const frame=$('engineFrame');
+  if(frameReady&&frame.contentDocument?.getElementById('input'))return frame;
+  $('runStatus').textContent='Loading the real Omni AI page…';
+  await new Promise((resolve,reject)=>{
+   let done=false;const timer=setTimeout(()=>{if(!done){done=true;reject(new Error('Omni page did not load. Check that index.html is available on this GitHub Pages site.'))}},25000);
+   frame.onload=()=>{if(done)return;done=true;clearTimeout(timer);resolve()};
+   if(!frame.src)frame.src='./index.html';else if(frame.contentDocument?.readyState==='complete'){done=true;clearTimeout(timer);resolve()}
+  });
+  await waitFor(()=>frame.contentDocument?.getElementById('input'),15000,'Omni chat input was not found.');
+  frameReady=true;return frame;
+ }
+ function wait(ms){return new Promise(r=>setTimeout(r,ms))}
+ async function waitFor(fn,timeout,msg){const start=Date.now();while(Date.now()-start<timeout){try{const v=fn();if(v)return v}catch{}await wait(250)}throw new Error(msg||'Timed out')}
+ function getModel(doc){return doc.getElementById('modelName')?.textContent?.trim()||'Current Omni model'}
+ async function sendPrompt(frame,prompt){
+  const doc=frame.contentDocument, win=frame.contentWindow;
+  if(!doc||!doc.getElementById('input'))throw new Error('Omni interface is unavailable.');
+  if(doc.body.classList.contains('auth-open'))throw new Error('Omni is showing its sign-in screen. Sign in to Omni in another tab, then reload this lab.');
+  const newBtn=doc.getElementById('navNew');if(newBtn&&!newBtn.disabled)newBtn.click();
+  await wait(350);
+  const input=doc.getElementById('input'),send=doc.getElementById('sendBtn');
+  input.value=prompt;input.dispatchEvent(new win.Event('input',{bubbles:true}));
+  if(send.disabled)throw new Error('Omni send button is disabled. Check that the model is ready.');
+  const before=doc.querySelectorAll('.msg.ai').length;
+  send.click();
+  await waitFor(()=>{
+   const rows=[...doc.querySelectorAll('.msg.ai')];
+   const last=rows[rows.length-1];
+   if(!last||rows.length<=before||last.classList.contains('working'))return null;
+   const text=last.querySelector('.prose')?.innerText||last.innerText||'';
+   return text.trim()?{text,element:last}:null;
+  },120000,'Timed out waiting for Omni. Check model availability and Ollama connection.');
+  const rows=[...doc.querySelectorAll('.msg.ai')],last=rows[rows.length-1];
+  return {text:last.querySelector('.prose')?.innerText||last.innerText||'',element:last,model:getModel(doc)};
+ }
+ function validate(test,result){
+  const text=result.text.toLowerCase();
+  if(/wsprojectnamefromchat is not defined|uncaught referenceerror|typeerror:/.test(text))return {ok:false,reason:'A JavaScript runtime error appeared in the response.'};
+  if(test.kind==='math'){
+   const hasAnswer=/2\.236|2\.24/.test(text),hasMethod=/standard deviation|sqrt|square root|σ|variance/.test(text);
+   return {ok:hasAnswer&&hasMethod,reason:hasAnswer&&hasMethod?'Expected numerical result and method were found.':'Expected population standard deviation near 2.236 and an explanation/formula.'};
+  }
+  if(test.kind==='followup'){
+   const bad=/clearer than she was|image search|searching images|image results/.test(text);
+   const good=test.expected.some(x=>text.includes(x));
+   return {ok:good&&!bad,reason:bad?'The follow-up appears to have been routed to image search.':good?'Response appears related to the previous calculation.':'Could not confirm that the response explains the previous calculation.'};
+  }
+  if(test.kind==='weather'){
+   const hasWeather=/\b\d{1,2}(?:\.\d+)?\s*°|temperature|weather|rain|cloud|wind|forecast|conditions/i.test(result.text);
+   const failed=/could not find|cannot find|unavailable|unable to retrieve|something went wrong/i.test(text);
+   return {ok:hasWeather&&!failed,reason:failed?'Weather lookup returned an error or unavailable result.':hasWeather?'Weather-related response detected; verify the location and current conditions.':'No recognizable weather result found.'};
+  }
+  if(test.kind==='image'){
+   const imgs=result.element.querySelectorAll('img').length;
+   const words=/image|bear|snow|photo|search|result/i.test(text);
+   return {ok:imgs>0||words,reason:imgs?'Image content was rendered in the response.':words?'Image-search-related response detected; inspect whether actual images were returned.':'No image-search result was detected.'};
+  }
+  if(test.kind==='coding'){
+   const bad=/wsprojectnamefromchat is not defined|referenceerror|workspace.*error/i.test(text);
+   const good=/\b(html|<!doctype|planner|task|workspace|code)\b/i.test(result.text);
+   return {ok:good&&!bad,reason:bad?'A coding/workspace JavaScript error was detected.':good?'Coding-related output detected; inspect the generated code.':'No recognizable coding output detected.'};
+  }
+  if(test.kind==='json'){
+   const good=/\{|\[/.test(result.text)&&/conversation|json|message|role/i.test(text);
+   return {ok:good,reason:good?'JSON-like output detected.':'Expected a JSON object or array representing the conversation.'};
+  }
+  if(test.expected?.length){const hit=test.expected.filter(x=>text.includes(x));return {ok:hit.length>0,reason:hit.length?'Found expected text: '+hit.join(', '):'None of the expected phrases were found.'}}
+  return {ok:!!text.trim(),reason:'Non-empty response received; manual review required.'};
+ }
+ async function run(list){
+  if(running||!list.length)return;
+  running=true;stopRequested=false;$('runSelected').disabled=$('runAll').disabled=true;$('stop').disabled=false;
+  let frame;
+  try{frame=await ensureFrame()}catch(e){record({name:'Connect to Omni',category:'System',prompt:'Load Omni AI in the background test frame.',status:'FAIL',error:e.message,reason:'Could not connect to the actual Omni page.'});finish();return}
+  for(let i=0;i<list.length;i++){
+   if(stopRequested)break;
+   const t=list[i];$('runStatus').textContent='Running '+(i+1)+' of '+list.length+': '+t.name;$('bar').style.width=(i/list.length*100)+'%';
+   try{
+    const result=await sendPrompt(frame,t.prompt),check=validate(t,result);
+    record({id:t.id,name:t.name,category:t.category,prompt:t.prompt,response:result.text.slice(0,1800),model:result.model,status:check.ok?'PASS':'FAIL',reason:check.reason,time:Date.now()});
+   }catch(e){record({id:t.id,name:t.name,category:t.category,prompt:t.prompt,status:'FAIL',error:e.message,reason:'Execution failed before a valid response was captured.',time:Date.now()})}
+  }
+  $('bar').style.width='100%';$('runStatus').textContent=stopRequested?'Run stopped. Completed results were saved.':'Run complete. Review the response details before deciding what to fix.';finish();
+ }
+ function record(r){history.unshift(r);history=history.slice(0,100);save();render()}
+ function finish(){running=false;$('runSelected').disabled=$('runAll').disabled=false;$('stop').disabled=true}
+ $('runSelected').onclick=()=>run(selected());
+ $('runAll').onclick=()=>run(tests);
+ $('stop').onclick=()=>{stopRequested=true;$('runStatus').textContent='Stopping after the current request…'};
+ $('addCustom').onclick=()=>{
+  const name=$('customName').value.trim(),prompt=$('customPrompt').value.trim(),expected=$('customExpected').value.trim();
+  if(!name||!prompt){alert('Enter a test name and prompt.');return}
+  tests.push({id:'custom-'+Date.now(),name,category:'Custom',prompt,expected:expected?expected.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean):[],kind:'custom'});
+  $('customName').value='';$('customPrompt').value='';$('customExpected').value='';save();render();
+ };
+ $('clearResults').onclick=()=>{if(confirm('Clear all saved test results from this browser?')){history=[];save();render()}};
+ $('resetTests').onclick=()=>{if(confirm('Restore the built-in test suite? Custom tests will be removed.')){tests=defaults.slice();save();render()}};
+ $('export').onclick=()=>{const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),tests,history},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='omni-intelligence-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+ render();
+})();
+</script>
+</body>
+</html>
