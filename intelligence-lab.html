@@ -48,7 +48,7 @@
   <div class="actions"><button id="export">Export results JSON</button><button id="resetTests">Restore default tests</button></div>
  </section>
 </div>
-<div class="footer">Results and custom tests are stored in this browser on this device. They are not uploaded to a server. A passing result means the response met this test's basic checks, not that every part of the answer is factually correct.</div>
+<div class="footer">Results and custom tests are stored in this browser on this device. They are not uploaded to a server. A passing result means the response met this test's basic checks, not that every part of the answer is factually correct.<br><a class="link" href="./coding-tests.html">Run the deterministic coding test suite →</a></div>
 </div>
 <iframe id="engineFrame" title="Omni test engine" aria-hidden="true"></iframe>
 <script>
@@ -85,18 +85,19 @@
    frame.onload=()=>{if(done)return;done=true;clearTimeout(timer);resolve()};
    if(!frame.src)frame.src='./index.html';else if(frame.contentDocument?.readyState==='complete'){done=true;clearTimeout(timer);resolve()}
   });
+  const d0=frame.contentDocument;
+  if(d0?.body.classList.contains('auth-open')){const g=d0.getElementById('guestBtn');if(g){g.click();await wait(700)}}
   await waitFor(()=>frame.contentDocument?.getElementById('input'),15000,'Omni chat input was not found.');
   frameReady=true;return frame;
  }
  function wait(ms){return new Promise(r=>setTimeout(r,ms))}
  async function waitFor(fn,timeout,msg){const start=Date.now();while(Date.now()-start<timeout){try{const v=fn();if(v)return v}catch{}await wait(250)}throw new Error(msg||'Timed out')}
  function getModel(doc){return doc.getElementById('modelName')?.textContent?.trim()||'Current Omni model'}
- async function sendPrompt(frame,prompt){
+ async function sendPrompt(frame,prompt,keepContext){
   const doc=frame.contentDocument, win=frame.contentWindow;
   if(!doc||!doc.getElementById('input'))throw new Error('Omni interface is unavailable.');
   if(doc.body.classList.contains('auth-open'))throw new Error('Omni is showing its sign-in screen. Sign in to Omni in another tab, then reload this lab.');
-  const newBtn=doc.getElementById('navNew');if(newBtn&&!newBtn.disabled)newBtn.click();
-  await wait(350);
+  if(!keepContext){const newBtn=doc.getElementById('navNew');if(newBtn&&!newBtn.disabled)newBtn.click();await wait(350);}
   const input=doc.getElementById('input'),send=doc.getElementById('sendBtn');
   input.value=prompt;input.dispatchEvent(new win.Event('input',{bubbles:true}));
   if(send.disabled)throw new Error('Omni send button is disabled. Check that the model is ready.');
@@ -155,7 +156,8 @@
    if(stopRequested)break;
    const t=list[i];$('runStatus').textContent='Running '+(i+1)+' of '+list.length+': '+t.name;$('bar').style.width=(i/list.length*100)+'%';
    try{
-    const result=await sendPrompt(frame,t.prompt),check=validate(t,result);
+    const keep=!!t.depends&&i>0&&list[i-1].id===t.depends;
+    const result=await sendPrompt(frame,t.prompt,keep),check=validate(t,result);
     record({id:t.id,name:t.name,category:t.category,prompt:t.prompt,response:result.text.slice(0,1800),model:result.model,status:check.ok?'PASS':'FAIL',reason:check.reason,time:Date.now()});
    }catch(e){record({id:t.id,name:t.name,category:t.category,prompt:t.prompt,status:'FAIL',error:e.message,reason:'Execution failed before a valid response was captured.',time:Date.now()})}
   }
