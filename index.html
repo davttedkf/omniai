@@ -2235,6 +2235,10 @@
 /* ============================================================
    Omni
    ============================================================ */
+import {
+  validateReply, diagnosticSummary, buildRepairPrompt, parseConstraints,
+  checkConstraints, buildConstraintRepairPrompt, CODE_RULES, robloxContextFor
+} from './omni-codeintel.js';
 
 const $ = (id) => document.getElementById(id);
 const scroll = $('scroll');
@@ -2611,7 +2615,12 @@ input.addEventListener('keydown', (e) => {
 });
 
 /* ---------- model switcher ---------- */
+let ollamaProbing = false;
 function openModelMenu() {
+  if (!ollamaConnected && !ollamaProbing) {
+    ollamaProbing = true;
+    connectOllama(true).finally(() => { ollamaProbing = false; });
+  }
   modelMenu.classList.add('open');
   modelBtn.setAttribute('aria-expanded', 'true');
 }
@@ -2839,8 +2848,19 @@ function renderMath(root) {
   } catch (e) {}
 }
 
+function streamDelay(len) {
+  if (len < 2500) return 55;
+  if (len < 8000) return 110;
+  if (len < 20000) return 220;
+  if (len < 40000) return 360;
+  return 520;
+}
+const streamCache = new WeakMap();
 function streamRender(bubble, text, showCursor) {
   let t = text || '';
+  const key = t.length + ':' + (showCursor ? 1 : 0);
+  if (streamCache.get(bubble) === key) return;
+  streamCache.set(bubble, key);
   if (((t.match(/```/g) || []).length) % 2 === 1) t += '\n```';
   bubble.innerHTML = '<div class="prose">' + md(t) + '</div>';
   if (showCursor) {
@@ -3399,9 +3419,11 @@ async function connectOllama(silent) {
 }
 
 /* ---------- system prompt ---------- */
-function buildSystemPrompt(extra) {
+function buildSystemPrompt(extra, prompt) {
   const projectCtx = wsProjectContext();
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  const codeCtx = (state.codeIntent || (prompt && /\b(?:code|coding|program|script|debug|function|class|api|html|css|javascript|typescript|python|lua|luau|roblox)\b/i.test(prompt))) ? CODE_RULES : '';
+  const robloxCtx = prompt ? robloxContextFor(prompt) : '';
   return 'You are Omni, a helpful, friendly assistant. Today is ' + today + '. ' +
     'Talk like a thoughtful person: natural, direct, and concise. Lead with the answer, then add only the detail that helps. ' +
     'Use plain language and contractions. Skip filler openers like "Certainly" or "Great question", and do not repeat the user\'s question back. ' +
@@ -3413,7 +3435,11 @@ function buildSystemPrompt(extra) {
     'When the user asks for a website, web app, interface, or multi-file project, reply with one short intro line, then exactly one fenced block tagged omni-project containing JSON like ' +
     '{"name":"Project name","files":[{"path":"index.html","content":"..."}]}. Include every file needed to run it, with full file contents. ' +
     'For changes to an existing workspace project, return only the files you changed with their complete new contents, and keep every other file untouched. ' +
+    'The omni-project block must be strictly valid JSON: double-quoted keys and strings, no comments, no triple quotes, no trailing commas, and escaped newlines/quotes inside file content. Never put an omni-project payload inside a lua or json code block. ' +
+    'A single script is not a multi-file project; return it as one fenced block in its language. ' +
     'Do not repeat the code outside that block. ' +
+    (codeCtx ? '\n\n' + codeCtx : '') +
+    (robloxCtx ? '\n\n' + robloxCtx : '') +
     (extra ? '\n\n' + extra : '') +
     (projectCtx ? '\n\n' + projectCtx : '');
 }
@@ -4132,6 +4158,8 @@ function mxTryStats(text) {
   const mean = sum / n;
   const median = n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
   let answer = '';
+  let modeVals = [];
+  let variance = null, sd = null;
   let steps = ['Data set: $' + nums.join(', ') + '$'];
   if (kind === 'mean') {
     answer = 'The mean is **$' + mxNum(mean) + '$**.';
@@ -4145,6 +4173,7 @@ function mxTryStats(text) {
     nums.forEach((x) => counts.set(x, (counts.get(x) || 0) + 1));
     const max = Math.max(...counts.values());
     const modes = [...counts.entries()].filter(([, c]) => c === max).map(([v]) => v);
+    modeVals = modes;
     answer = max === 1
       ? 'Every value appears once, so there is no mode.'
       : 'The mode is **' + modes.map((m) => '$' + mxNum(m) + '$').join(', ') + '** (appears ' + max + ' times).';
@@ -4153,14 +4182,26 @@ function mxTryStats(text) {
     answer = 'The range is **$' + mxNum(sorted[n - 1] - sorted[0]) + '$**.';
     steps.push('$\\text{range} = ' + mxNum(sorted[n - 1]) + ' - ' + mxNum(sorted[0]) + ' = ' + mxNum(sorted[n - 1] - sorted[0]) + '$');
   } else {
-    const variance = nums.reduce((a, b) => a + (b - mean) * (b - mean), 0) / n;
-    const sd = Math.sqrt(variance);
-    answer = 'The population variance is **$' + mxNum(variance) + '$** and the standard deviation is **$' + mxNum(sd) + '$**.';
-    steps.push('$\\mu = ' + mxNum(mean) + '$');
-    steps.push('$\\sigma^2 = \\frac{\\sum (x_i - \\mu)^2}{n} = ' + mxNum(variance) + '$');
-    steps.push('$\\sigma = ' + mxNum(sd) + '$');
+    const sample = /\bsample\b/i.test(t);
+    const denom = sample ? n - 1 : n;
+    if (denom <= 0) return null;
+    variance = nums.reduce((a, b) => a + (b - mean) * (b - mean), 0) / denom;
+    sd = Math.sqrt(variance);
+    const label = sample ? 'sample' : 'population';
+    const sym = sample ? 's' : '\\sigma';
+    answer = 'The ' + label + ' variance is **$' + mxNum(variance) + '$** and the ' + label + ' standard deviation is **$' + mxNum(sd) + '$**.';
+    steps.push('$' + (sample ? '\\bar{x}' : '\\mu') + ' = ' + mxNum(mean) + '$');
+    steps.push('$' + sym + '^2 = \\frac{\\sum (x_i - ' + (sample ? '\\bar{x}' : '\\mu') + ')^2}{' + (sample ? 'n - 1' : 'n') + '} = ' + mxNum(variance) + '$');
+    steps.push('$' + sym + ' = \\sqrt{' + mxNum(variance) + '} = ' + mxNum(sd) + '$');
+    if (!sample) steps.push('This treats the data as a complete population. Ask for the **sample** standard deviation if the values are only a sample.');
   }
-  return { text: answer + '\n\n' + steps.join('\n\n') };
+  const memory = {
+    kind: 'stats', stat: kind, nums, mean, sum, median, modeVals,
+    range: sorted[n - 1] - sorted[0],
+    sample: kind === 'spread' ? /\bsample\b/i.test(t) : false,
+    variance, sd
+  };
+  return { text: answer + '\n\n' + steps.join('\n\n'), memory };
 }
 
 const MX_UNITS = {
@@ -4348,6 +4389,32 @@ function mxTryWordProblem(text) {
     if (!time) return null;
     return { text: 'The average speed is **$' + mxNum(dist / time) + '$ miles per hour**.\n\n$\\text{speed} = \\frac{' + mxNum(dist) + '}{' + mxNum(time) + '} = ' + mxNum(dist / time) + '$' };
   }
+  {
+    const unit = t.match(/(\d+(?:\.\d+)?)\s*(?:×|x|\*)\s*\$?(\d+(?:\.\d+)?)/i) ||
+      t.match(/(\d+)\s*(?:items?|books?|tickets?|shirts?|pens?|units?|bottles?)\s*(?:at|for)\s*\$?(\d+(?:\.\d+)?)\s*(?:each|apiece)/i);
+    const discM = t.match(/(\d+(?:\.\d+)?)\s*%\s*(?:discount|off)/i) || t.match(/(?:discount|off)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*%/i);
+    const taxM = t.match(/(\d+(?:\.\d+)?)\s*%\s*(?:sales\s*)?(?:tax|vat)/i) || t.match(/(?:tax|vat)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*%/i);
+    if (unit && (discM || taxM)) {
+      const qty = Number(unit[1]);
+      const price = Number(unit[2]);
+      const sub = qty * price;
+      const disc = discM ? Number(discM[1]) : 0;
+      const tax = taxM ? Number(taxM[1]) : 0;
+      const off = sub * disc / 100;
+      const after = sub - off;
+      const taxAmt = after * tax / 100;
+      const total = after + taxAmt;
+      const money = (x) => '$' + Number(x).toFixed(2);
+      const raw = (x) => Number(x).toFixed(2);
+      const steps = [
+        'Subtotal: $' + qty + ' \\times ' + raw(price) + ' = ' + raw(sub) + '$',
+        disc ? 'Discount: $' + raw(sub) + ' \\times ' + disc + '\\% = ' + raw(off) + '$ → $' + raw(after) + '$' : '',
+        tax ? 'Tax: $' + raw(after) + ' \\times ' + tax + '\\% = ' + raw(taxAmt) + '$' : '',
+        'Final total: $' + raw(after) + (tax ? ' + ' + raw(taxAmt) : '') + ' = ' + raw(total) + '$'
+      ].filter(Boolean);
+      return { text: 'The final total is **' + money(total) + '**.' + '\n\n' + steps.join('\n\n') };
+    }
+  }
   m = t.match(/(?:buy|buys|bought|purchase[sd]?)\s*(\d+)\s*[^.]*?(?:at|for)\s*\$?(\d+(?:\.\d+)?)\s*(?:each|apiece)/i) ||
       t.match(/(\d+)\s*(?:items?|books?|tickets?|apples?|cookies?|shirts?|pens?)\s*(?:at|for)\s*\$?(\d+(?:\.\d+)?)\s*(?:each|apiece)/i);
   if (m) {
@@ -4392,6 +4459,7 @@ function mxWordsToSymbols(s) {
     .replace(/[×·∙]/g, '*')
     .replace(/[÷]/g, '/')
     .replace(/[−–—]/g, '-')
+    .replace(/(\d)\s*[xX]\s*(?=\d)/g, '$1*')
     .replace(/\bmultiplied by\b/gi, '*')
     .replace(/\btimes\b/gi, '*')
     .replace(/\bdivided by\b/gi, '/')
@@ -4403,7 +4471,8 @@ function mxWordsToSymbols(s) {
     .replace(/\bto the power of\b/gi, '^')
     .replace(/\bsquared\b/gi, '^2')
     .replace(/\bcubed\b/gi, '^3')
-    .replace(/\bsquare root of\b/gi, 'sqrt')
+    .replace(/\bsquare root of\b/gi, 'sqrt ')
+    .replace(/\bsqrt\s*(-?\d+(?:\.\d+)?)/gi, 'sqrt($1)')
     .replace(/\bpercent of\b/gi, '% of ');
 }
 function mxExtractExpression(text) {
@@ -4417,9 +4486,55 @@ function mxExtractExpression(text) {
   return s;
 }
 
+function mxExplainMath(mm) {
+  if (!mm || !mm.kind) return null;
+  if (mm.kind === 'stats') {
+    const nums = Array.isArray(mm.nums) ? mm.nums : [];
+    const list = nums.map((x) => mxNum(x)).join(', ');
+    if (mm.stat === 'spread') {
+      const mean = Number(mm.mean);
+      const variance = Number(mm.variance);
+      const sd = Number(mm.sd);
+      if (!Number.isFinite(mean) || !Number.isFinite(variance) || !Number.isFinite(sd)) return null;
+      const dists = nums.map((x) => Math.abs(x - mean));
+      const squares = dists.map((d) => d * d);
+      const label = mm.sample ? 'sample' : 'population';
+      return {
+        text: 'Think of standard deviation as the typical distance of each value from the average.\n\n' +
+          'The values are $' + list + '$, so their average (mean) is $' + mxNum(mean) + '$: $\\frac{' + nums.join(' + ') + '}{' + nums.length + '} = ' + mxNum(mean) + '$.' +
+          '\n\nDistances from the mean are $' + dists.map((d) => mxNum(d)).join(', ') + '$. Squaring them gives $' + squares.map((d) => mxNum(d)).join(', ') + '$, and the average of those squares is the ' + label + ' variance $' + mxNum(variance) + '$.' +
+          '\n\nThe standard deviation is the square root of the variance: $\\sqrt{' + mxNum(variance) + '} = ' + mxNum(sd) + '$. That is the spread: a typical value sits about $' + mxNum(sd) + '$ away from the mean.',
+        memory: mm
+      };
+    }
+    if (mm.stat === 'mean') {
+      return { text: 'The mean is the total divided by how many values there are: $\\frac{' + nums.join(' + ') + '}{' + nums.length + '} = ' + mxNum(mm.mean) + '$.', memory: mm };
+    }
+    if (mm.stat === 'median') {
+      return { text: 'The median is the middle value after sorting: $' + nums.slice().sort((a, b) => a - b).join(', ') + '$. The middle is $' + mxNum(mm.median) + '$.', memory: mm };
+    }
+    if (mm.stat === 'mode') {
+      const modeVals = Array.isArray(mm.modeVals) ? mm.modeVals : [];
+      return { text: modeVals.length ? 'The mode is the value that appears most often: $' + modeVals.map((v) => mxNum(v)).join(', ') + '$.' : 'Every value appears once, so there is no mode.', memory: mm };
+    }
+    if (mm.stat === 'range') {
+      return { text: 'The range is the largest value minus the smallest: $' + mxNum(mm.range) + '$.', memory: mm };
+    }
+  }
+  return null;
+}
+
 function mxTryFollowup(text, memory) {
-  const m = String(text).trim().match(/^(?:and\s+)?(?:what|how)\s+about\s+\$?(-?\d+(?:\.\d+)?)\s*[?]?$/i);
-  if (!m || !memory.math || !memory.math.kind) return null;
+  const rawText = String(text).trim();
+  if (!memory.math || !memory.math.kind) return null;
+  const refers = /\b(?:that|this|it|those|the (?:answer|result|calculation|steps?))\b/i.test(rawText);
+  const asks = /\b(?:explain|simpler|simple terms|break|walk|show|verify|check|why)\b/i.test(rawText);
+  if (refers && asks && !/\d/.test(rawText)) {
+    const explained = mxExplainMath(memory.math);
+    if (explained) return explained;
+  }
+  const m = rawText.match(/^(?:and\s+)?(?:what|how)\s+about\s+\$?(-?\d+(?:\.\d+)?)\s*[?]?$/i);
+  if (!m) return null;
   const n = Number(m[1]);
   const mm = memory.math;
   let out = null, expr = '';
@@ -4476,6 +4591,10 @@ function answerMath(text, memory) {
     const r = mxEval(expr);
     if (r.ok) {
       const clean = expr.replace(/\s+/g, ' ');
+      const pretty = clean
+        .replace(/\bsqrt\s*\(([^)]+)\)/gi, '\\sqrt{$1}')
+        .replace(/\s*\*\s*/g, ' \\times ')
+        .replace(/\s*\/\s*/g, ' \\div ');
       let memoryOut = null;
       const div = clean.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)$/);
       if (div && Number(div[2]) !== 0) memoryOut = { kind: 'binary', op: '/', right: Number(div[2]) };
@@ -4486,7 +4605,7 @@ function answerMath(text, memory) {
       const sub = clean.match(/^(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)$/);
       if (sub) memoryOut = { kind: 'binary', op: '-', right: Number(sub[2]) };
       return {
-        text: '**$' + mxNum(r.value) + '$**\n\n$' + clean + ' = ' + mxNum(r.value) + '$' +
+        text: '**$' + mxNum(r.value) + '$**\n\n$' + pretty + ' = ' + mxNum(r.value) + '$' +
           (mxFracText(r.value) ? '\n\nAs a fraction: $' + mxFracText(r.value) + '$' : ''),
         memory: memoryOut
       };
@@ -4532,17 +4651,35 @@ function wxLooksLike(text) {
   if (/\b(?:hot dog|cold war|snow white|snowflake|rainbow)\b/.test(t) && !/\b(?:weather|forecast|temperature)\b/.test(t)) score -= 4;
   return score;
 }
+function looksLikeCodeQuestion(text) {
+  const raw = String(text || '');
+  if (/```/.test(raw)) return true;
+  const t = raw.toLowerCase();
+  const signals = [
+    /\bconsole\.(?:log|error|warn)\b/, /\bfunction\s+[a-z_$][\w$]*\s*\(/i,
+    /\b(?:const|let|var)\s+[a-z_$][\w$]*\s*=/, /\b(?:def|class)\s+[a-z_]\w*\s*[:(]/,
+    /\bimport\s+[^\n]+\bfrom\b/, /\bexport\s+(?:default|const|function|class)\b/,
+    /\b(?:print|require|console)\s*\(/, /=>\s*\{/, /\bif\s*\([^)]*\)\s*\{/,
+    /\b(?:localhost|localhost:\d+|npm|pip|node|python3?)\b/, /<\/?[a-z][\w-]*(?:\s[^>]*)?>/i,
+    /\b(?:uncaught|referenceerror|typeerror|syntaxerror|stack trace)\b/,
+    /\b(?:fix|debug|refactor|rewrite|review)\b[^.\n]{0,40}\b(?:code|script|function|bug|error)\b/,
+    /\bwhat(?:'s| is) wrong with\b/
+  ];
+  return signals.filter((re) => re.test(t)).length >= 1 && /[{};=()\[\]]/.test(raw);
+}
+
 function mxLooksLikeMath(text) {
+  if (looksLikeCodeQuestion(text)) return false;
   const t = ' ' + String(text).toLowerCase().replace(/\s+/g, ' ') + ' ';
   if (/\b(?:weather|forecast|temperature|rain|snow|image|photo|picture|code|app|website|joke|story|poem)\b/.test(t)) {
     if (!/[a-zA-Z0-9)]\s*=\s*[-a-zA-Z0-9(]/.test(t) && !/\d\s*[+\-*/^%]\s*\d/.test(t)) return false;
   }
   const hasDigits = /\d/.test(t);
-  const hasOp = /\d\s*(?:[+\-*/^%×÷]|plus|minus|times|multiplied by|divided by)\s*\d/.test(t) ||
+  const hasOp = /\d\s*(?:[+\-*/^%×÷]|[xX](?=\s*\d)|plus|minus|times|multiplied by|divided by)\s*\d/.test(t) ||
     /\b\d+(?:\.\d+)?\s*%/.test(t) ||
     /\b(?:square root|sqrt|factorial)\b/.test(t);
   const hasEq = /[a-zA-Z0-9)]\s*=\s*[-a-zA-Z0-9(]/.test(t);
-  const hasWord = /\b(?:calculate|compute|evaluate|simplify|expand|factor|solve|mean|median|mode|average|percent(?:age)?|ratio|proportion|quadratic|equation|derivative|integral|differentiate|integrate|convert|factorial|logarithm|log|sine|cosine|tangent|probability|statistics|slope|area|perimeter|volume)\b/.test(t);
+  const hasWord = /\b(?:calculate|compute|evaluate|simplify|expand|factor|solve|mean|median|mode|average|percent(?:age)?|ratio|proportion|quadratic|equation|derivative|integral|differentiate|integrate|convert|factorial|logarithm|log|sine|cosine|tangent|probability|statistics|slope|area|perimeter|volume|standard deviation|std\.? dev|variance|deviation|square root|sqrt)\b/.test(t);
   if (hasEq) return true;
   if (hasOp) return true;
   if (hasWord && hasDigits) return true;
@@ -4567,7 +4704,13 @@ function imageFollowup(text, memory) {
   return null;
 }
 function imageFollowupQuery(memory, text) {
-  const base = String(memory.image.query || '').trim();
+  const cleanPart = (v) => String(v || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(?:a|an|the)\s+/i, '')
+    .replace(/[.?!,;:]+$/g, '')
+    .trim();
+  const base = cleanPart(memory.image.query);
   let mod = String(text)
     .replace(/^(?:please\s+)?(?:can you\s+)?(?:could you\s+)?/i, '')
     .replace(/^(?:make|change|edit|update|give|put|add|remove|turn|have)\b/i, ' ')
@@ -4576,8 +4719,9 @@ function imageFollowupQuery(memory, text) {
     .replace(/\b(?:a|an|the)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  mod = cleanPart(mod);
   if (!mod) return base;
-  return (base + ' ' + mod).replace(/\s+/g, ' ').trim();
+  return cleanPart(base + ' ' + mod);
 }
 function analyzeMessage(text, memory) {
   const raw = String(text || '').trim();
@@ -4588,6 +4732,7 @@ function analyzeMessage(text, memory) {
   if (/\b(?:where am i|my location|current location|what city am i|which city am i|locate me|my coordinates|my gps)\b/i.test(t)) {
     return { intent: 'location' };
   }
+  if (looksLikeCodeQuestion(raw)) return { intent: 'coding' };
   const imgFollow = imageFollowup(raw, mem);
   if (imgFollow) {
     return {
@@ -4614,6 +4759,7 @@ function analyzeMessage(text, memory) {
 
   let mathFollow = false;
   if (mem.lastIntent === 'math' && /^(?:and\s+)?(?:what|how)\s+about\s+\$?-?\d+(?:\.\d+)?\s*[?]?$/i.test(t)) mathFollow = true;
+  if (mem.lastIntent === 'math' && !/\d/.test(t) && /\b(?:that|this|it|those|the (?:answer|result|calculation|steps?))\b/i.test(t) && /\b(?:explain|simpler|simple terms|break|walk|show|verify|check|why)\b/i.test(t)) mathFollow = true;
   let wxFollow = false;
   if (mem.lastIntent === 'weather' && /^(?:and\s+)?(?:what|how)\s+about\s+(?:tomorrow|tonight|today|this weekend|the weekend|next week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|the (?:rain|snow|weather|forecast))\b/i.test(t)) wxFollow = true;
 
@@ -4796,6 +4942,19 @@ async function openverseSearch(query, page) {
   return items;
 }
 
+async function openverseSeries(queries, page) {
+  const out = [];
+  for (let i = 0; i < queries.length; i++) {
+    try {
+      out.push(await openverseSearch(queries[i], page));
+    } catch (e) {
+      out.push(e);
+    }
+    if (i < queries.length - 1) await new Promise((r) => setTimeout(r, 900));
+  }
+  return out;
+}
+
 const STOCK_RE = /\b(watermark|stock photo|shutterstock|dreamstime|alamy|istock|getty|123rf|depositphotos|adobe stock|vector stock)\b/i;
 
 function rankImages(results, prompt) {
@@ -4896,7 +5055,7 @@ async function runImageGenNotice(prompt) {
   const card = {
     type: 'notice', icon: 'sparkles',
     title: 'I don’t generate images',
-    text: 'I can’t create new pictures, but I can search openly licensed photos and pick the closest match to your description.',
+    text: 'I can’t create new pictures, but I can search real photos and pick the closest match to your description.',
     actions: [{ label: 'Find a matching image', icon: 'image-search', kind: 'search-image', prompt }]
   };
   finishRich(bubble, card, '');
@@ -4924,6 +5083,9 @@ async function runImageSearch(prompt, opts) {
       .replace(/\b(?:me|an?\s+image\s+of|an?\s+picture\s+of|an?\s+photo\s+of|images?|photos?|pictures?|pics?)\b/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim()
+      .replace(/^(?:a|an|the)\s+/i, '')
+      .replace(/[.?!,;:]+$/g, '')
+      .trim()
       .slice(0, 200);
     if (!clean) throw new Error('empty');
     const [local, mined] = await Promise.all([modelImageQueries(clean), Promise.resolve(imageQueries(clean))]);
@@ -4931,11 +5093,11 @@ async function runImageSearch(prompt, opts) {
     if (!queries.length) throw new Error('empty');
 
     const page = opts.followup ? 2 : (previous && previous.page ? previous.page + 1 : 1);
-    const lists = await Promise.all(queries.map((q) => openverseSearch(q, page).catch((e) => e)));
+    const lists = await openverseSeries(queries, page);
     const failure = lists.find((l) => l instanceof Error);
     let raw = lists.flatMap((l) => (Array.isArray(l) ? l : []));
     if (opts.followup) {
-      const more = await Promise.all(queries.slice(0, 2).map((q) => openverseSearch(q, page + 1).catch(() => [])));
+      const more = await openverseSeries(queries.slice(0, 2), page + 1);
       raw = raw.concat(more.flatMap((l) => (Array.isArray(l) ? l : [])));
     }
     if (!raw.length) {
@@ -4966,7 +5128,27 @@ async function runImageSearch(prompt, opts) {
       return;
     }
 
-    const best = await pickLoadable(unseen, avoid);
+    let refined = unseen;
+    if (opts.mode === 'refine' && previous && previous.query) {
+      const modTokens = imageTokens(clean).filter((w) => !imageTokens(previous.query).includes(w));
+      if (modTokens.length) {
+        refined = unseen.filter((r) => {
+          const hay = (String(r.title || '') + ' ' + String(r.tags || '') + ' ' + (Array.isArray(r.tags) ? r.tags.map((x) => x.name || x).join(' ') : '')).toLowerCase();
+          return modTokens.some((w) => hay.includes(w));
+        });
+      }
+      if (!refined.length) {
+        const card = {
+          type: 'notice', icon: 'image-off', title: 'No existing photo matches that edit',
+          text: 'I can’t generate or edit images, so I looked for a real photo matching “' + clean + '” and didn’t find a close one. Try a different subject, or ask for a photo that already exists.'
+        };
+        finishRich(bubble, card, '');
+        state.thread.push({ role: 'assistant', text: 'No existing photo matched the requested edit.', card });
+        persistSession();
+        return;
+      }
+    }
+    const best = await pickLoadable(refined, avoid);
     if (!best) {
       const card = {
         type: 'notice', icon: 'image-off', title: 'No image could be loaded',
@@ -4982,9 +5164,9 @@ async function runImageSearch(prompt, opts) {
     const card = { type: 'image', query: subject, item };
     const intro = opts.followup
       ? (opts.mode === 'refine'
-        ? 'Here’s the closest existing photo I could find for “' + subject + '”. I can’t generate or edit images, so this is a real, openly licensed photo.'
-        : 'Here’s another openly licensed photo of ' + subject + '.')
-      : 'Here’s the closest openly licensed photo I found of ' + subject + '.';
+        ? 'Here’s the closest existing photo I could find for “' + subject + '”. I can’t generate or edit images, so this is a photo that already exists.'
+        : 'Here’s another existing photo of ' + subject + '.')
+      : 'Here’s the closest existing photo I found of ' + subject + '.';
     finishRich(bubble, card, intro);
     state.thread.push({ role: 'assistant', text: intro, card });
     mem.image = {
@@ -5945,28 +6127,6 @@ function prettyCreator(name) {
   try { return new URL(s).hostname.replace(/^www\./i, ''); } catch (e) { return ''; }
 }
 
-function imageAttribLine(item) {
-  const line = document.createElement('div');
-  const creator = prettyCreator(item.creator);
-  if (creator) {
-    line.append(document.createTextNode('Image by '));
-    const c = document.createElement('a');
-    if (item.creatorUrl) { c.href = item.creatorUrl; c.target = '_blank'; c.rel = 'noopener noreferrer'; }
-    c.textContent = creator;
-    line.append(c);
-    line.append(document.createTextNode(' · '));
-  }
-  const l = document.createElement('a');
-  if (item.licenseUrl) { l.href = item.licenseUrl; l.target = '_blank'; l.rel = 'noopener noreferrer'; }
-  l.textContent = item.license || 'License unknown';
-  line.append(l);
-  if (item.source) {
-    line.append(document.createTextNode(' · '));
-    line.append(document.createTextNode(item.source));
-  }
-  return line;
-}
-
 function imgLink(iconName, label, href) {
   const a = document.createElement('a');
   a.className = 'img-link';
@@ -6025,32 +6185,7 @@ function renderImageCard(card, opts) {
     paintIcons();
   };
 
-  const attrib = intelEl('div', 'img-attrib');
-  attrib.append(imageAttribLine(item));
-  const via = document.createElement('div');
-  via.append(document.createTextNode('Found via '));
-  const ov = document.createElement('a');
-  ov.href = 'https://openverse.org/';
-  ov.target = '_blank';
-  ov.rel = 'noopener noreferrer';
-  ov.textContent = 'Openverse';
-  via.append(ov, document.createTextNode(''));
-  attrib.append(via);
-
-  const foot = intelEl('div', 'img-foot');
-  const kind = intelEl('span', 'img-kind');
-  kind.append(iconI('image'), document.createTextNode(''));
   const acts = intelEl('div', 'img-acts');
-  const det = document.createElement('button');
-  det.type = 'button';
-  det.className = 'img-link';
-  det.setAttribute('aria-expanded', 'false');
-  det.append(iconI('info'), intelEl(''));
-  det.onclick = () => {
-    const open = attrib.classList.toggle('open');
-    det.setAttribute('aria-expanded', String(open));
-  };
-  acts.append(det);
   const dl = document.createElement('button');
   dl.type = 'button';
   dl.className = 'img-link';
@@ -6058,8 +6193,9 @@ function renderImageCard(card, opts) {
   dl.append(iconI('download'), intelEl('span', '', 'Download'));
   dl.onclick = () => downloadImageItem(item, card.query);
   acts.append(dl);
-  foot.append(kind, acts);
-  wrap.append(foot, attrib);
+  const foot = intelEl('div', 'img-foot');
+  foot.append(acts);
+  wrap.append(foot);
 
   const started = Date.now();
   fetchThumb(item.image).then((url) => {
@@ -6366,7 +6502,7 @@ function cardSummary(card) {
   if (!card) return '';
   if (card.type === 'image' || card.type === 'images') {
     const one = card.item || (card.items && card.items[0]);
-    return 'Closest image for “' + card.query + '”' + (one && one.title ? ' — ' + one.title : '') + '. Found via Openverse.';
+    return 'Closest image for “' + card.query + '”' + (one && one.title ? ' — ' + one.title : '') + '.';
   }
   if (card.type === 'weather') return weatherSummary(card);
   if (card.type === 'location') return 'Current location: ' + [card.place.name, card.place.country].filter(Boolean).join(', ') + '.';
@@ -6415,6 +6551,88 @@ function finishRich(bubble, card, text, opts) {
   paintIcons();
 }
 
+function looksCodingPrompt(prompt) {
+  return /\b(?:code|coding|program|script|debug|bug|function|class|api|html|css|javascript|typescript|python|lua|luau|roblox|workspace|component|app|website|backend|frontend|algorithm|sql)\b/i.test(String(prompt || '')) || !!state.codeIntent;
+}
+function hasCodeFence(text) {
+  return /```[a-zA-Z0-9+#._-]*[ \t]*\r?\n[\s\S]*?```/.test(String(text || ''));
+}
+async function ollamaComplete(messages) {
+  const res = await fetch(OLLAMA_BASE + '/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: ollamaModelName(),
+      messages,
+      stream: false,
+      options: { temperature: 0.15, num_predict: 1600 }
+    }),
+    signal: AbortSignal.timeout(180000)
+  });
+  if (!res.ok) throw new Error('Ollama returned ' + res.status);
+  const data = await res.json();
+  return String(data?.message?.content || '').trim();
+}
+async function webllmComplete(messages) {
+  if (!eng) throw new Error('The local model is not ready.');
+  const out = await eng.chat.completions.create({ messages, temperature: 0.15, max_tokens: 1600 });
+  return String(out?.choices?.[0]?.message?.content || '').trim();
+}
+async function postProcessReply(text, prompt, callModel, turnId) {
+  let out = String(text || '');
+  let report = null;
+  let attempts = 0;
+  const constraints = parseConstraints(prompt);
+  if (hasCodeFence(out) && looksCodingPrompt(prompt)) {
+    report = validateReply(out);
+    let best = out;
+    let bestErrors = report.errors.length;
+    let bestReport = report;
+    while (bestErrors > 0 && attempts < 3) {
+      if (state.aborted || state.turn !== turnId) break;
+      attempts++;
+      let fixed = '';
+      try { fixed = await callModel(buildRepairPrompt(prompt, best, bestReport)); } catch (e) { break; }
+      if (!fixed || !hasCodeFence(fixed)) break;
+      const next = validateReply(fixed);
+      if (next.errors.length < bestErrors) {
+        best = fixed;
+        bestReport = next;
+        bestErrors = next.errors.length;
+      } else {
+        break;
+      }
+    }
+    out = best;
+    report = bestReport;
+    out = out
+      .replace(/\b(?:The|This) code (?:has been|was) (?:verified|tested|compiled|run)(?: to run)?(?: correctly| successfully)?\./gi, 'I checked the code statically, but I did not execute it.')
+      .replace(/\b(?:I|We) (?:ran|tested|compiled|verified) (?:the|this) code(?: successfully)?\.?/gi, 'I checked the code statically, but I did not execute it.')
+      .replace(/\b(?:The|This) code (?:runs|works) correctly\./gi, 'The corrected code should run without the original error, though I did not execute it.');
+    if (report) {
+      const real = (report.checkedBy || []).filter((x) => x && x !== 'none' && x !== 'unavailable');
+      const summary = diagnosticSummary(report);
+      if (real.length && summary) {
+        out += '\n\n*' + summary + ' Static check only — the code was not executed.*';
+      }
+    }
+  }
+  if (Object.keys(constraints).length && attempts < 3 && !state.aborted && state.turn === turnId) {
+    const violations = checkConstraints(out, constraints);
+    if (violations.length) {
+      attempts++;
+      try {
+        const fixed = await callModel(buildConstraintRepairPrompt(prompt, out, violations));
+        if (fixed && fixed.trim()) {
+          const after = checkConstraints(fixed, constraints);
+          if (after.length < violations.length) out = fixed;
+        }
+      } catch (e) {}
+    }
+  }
+  return out;
+}
+
 /* ---------- Ollama generation ---------- */
 async function runOllama(prompt, turn) {
   const turnId = turn == null ? state.turn : turn;
@@ -6444,7 +6662,7 @@ async function runOllama(prompt, turn) {
     const body = {
       model: String(state.model).replace(/^ollama:/, ''),
       messages: [
-        { role: 'system', content: buildSystemPrompt(state.mathHint ? MATH_HINT : '') },
+        { role: 'system', content: buildSystemPrompt(state.mathHint ? MATH_HINT : '', prompt) },
         ...modelHistory(12)
       ],
       stream: true,
@@ -6489,7 +6707,7 @@ async function runOllama(prompt, turn) {
           clearThinking();
           full += msg.content;
           const now = performance.now();
-          if (now - lastPaint > 55) {
+          if (now - lastPaint > streamDelay(full.length)) {
             lastPaint = now;
             streamRender(bubble, full, true);
             if (nearBottom()) scrollBottom();
@@ -6502,7 +6720,12 @@ async function runOllama(prompt, turn) {
     clearThinking();
     if (state.turn !== turnId) return;
 
-    const clean = cleanReply(full, prompt);
+    let clean = cleanReply(full, prompt);
+    if (!state.aborted && hasCodeFence(clean) && looksCodingPrompt(prompt)) {
+      busyStatus(bubble, 'Checking the code…');
+      clean = await postProcessReply(clean, prompt, ollamaComplete, turnId);
+      if (state.turn !== turnId) return;
+    }
     if (state.aborted) {
       const t = (clean || '(stopped)') + '\n\n*Stopped.*';
       finishAi(bubble, t, note);
@@ -6585,7 +6808,7 @@ $('homeCity').addEventListener('keydown', (e) => {
 syncHomeField();
 syncThink();
 renderOllama();
-setTimeout(() => connectOllama(true), 1400);
+if (state.runtime === 'ollama') setTimeout(() => connectOllama(true), 300);
 
 /* ---------- turn ---------- */
 function submit() {
@@ -6678,7 +6901,7 @@ async function run(prompt) {
     const projectCtx = wsProjectContext();
 
     const messages = [
-      { role: 'system', content: buildSystemPrompt(state.mathHint ? MATH_HINT : '') },
+      { role: 'system', content: buildSystemPrompt(state.mathHint ? MATH_HINT : '', prompt) },
       ...modelHistory(12)
     ];
 
@@ -6694,7 +6917,7 @@ async function run(prompt) {
       if (d) {
         full += d;
         const now = performance.now();
-        if (now - lastPaint > 55) {
+        if (now - lastPaint > streamDelay(full.length)) {
           lastPaint = now;
           streamRender(bubble, full, true);
           if (nearBottom()) scrollBottom();
@@ -6702,7 +6925,13 @@ async function run(prompt) {
       }
     }
 
-    const clean = cleanReply(full, prompt);
+    if (state.turn !== turn) return;
+    let clean = cleanReply(full, prompt);
+    if (!state.aborted && hasCodeFence(clean) && looksCodingPrompt(prompt)) {
+      busyStatus(bubble, 'Checking the code…');
+      clean = await postProcessReply(clean, prompt, webllmComplete, turn);
+      if (state.turn !== turn) return;
+    }
     if (state.aborted) {
       const t = (clean || '(stopped)') + '\n\n*Stopped.*';
       finishAi(bubble, t, note);
@@ -7655,6 +7884,8 @@ new MutationObserver(wsSyncTheme).observe(document.documentElement, { attributes
 /* ---------- preview ---------- */
 const WS_BRIDGE = '<script>(function(){' +
   'var send=function(level,args){try{parent.postMessage({__omni:true,level:level,text:Array.prototype.map.call(args,function(a){if(typeof a==="string")return a;try{return JSON.stringify(a)}catch(e){return String(a)}}).join(" ")},"*")}catch(e){}};' +
+  'var memStore=function(){var m={};return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[String(k)]=String(v)},removeItem:function(k){delete m[String(k)]},clear:function(){m={}},key:function(i){var ks=Object.keys(m);return i<ks.length?ks[i]:null},get length(){return Object.keys(m).length}}};' +
+  '["localStorage","sessionStorage"].forEach(function(n){try{window[n].getItem("__omni_probe__")}catch(e){try{Object.defineProperty(window,n,{configurable:true,value:memStore()})}catch(err){}}});' +
   '["log","warn","error","info"].forEach(function(k){var o=console[k];console[k]=function(){send(k,arguments);try{o.apply(console,arguments)}catch(e){}}});' +
   'window.addEventListener("error",function(e){send("error",[(e.message||"Script error")+(e.lineno?" (line "+e.lineno+")":"")])});' +
   'window.addEventListener("unhandledrejection",function(e){var r=e.reason;send("error",["Unhandled rejection: "+(r&&r.message?r.message:String(r))])});' +
@@ -8064,6 +8295,23 @@ function wsExtractProject(text) {
   return { name: null, files, display: src };
 }
 
+function wsProjectNameFromChat() {
+  try {
+    const last = [...(state.thread || [])].reverse().find((m) => m && m.role === 'user');
+    let text = String((last && (last.text || last.prompt)) || '').replace(/\s+/g, ' ').trim();
+    if (!text) return 'Omni project';
+    text = text.replace(/^.*?\b(?:build|create|make|design|generate|code|develop|scaffold)\b\s*/i, '');
+    text = text.replace(/^(?:(?:me|us)\s+)?(?:a|an|the)\s+/i, '');
+    const m = text.match(/^([a-z0-9][a-z0-9 '&+.-]{1,48}?)\s+(?:app|application|website|web ?page|page|game|dashboard|planner|tool|clone|ui|interface|component|form|layout)\b/i);
+    let name = m ? m[1] : text.split(/[.!?\n]/)[0];
+    name = name.replace(/[^\w '&+.-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 48);
+    if (!name) return 'Omni project';
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  } catch (e) {
+    return 'Omni project';
+  }
+}
+
 function wsApplyProjectFiles(files, name) {
   if (!files || !Object.keys(files).length) return false;
   let p = state.project;
@@ -8342,20 +8590,6 @@ function settingsProjectName() {
 }
 
 /* ---------- boot workspace ---------- */
-window.__omniDebug = {
-  apply: wsApplyProjectFiles,
-  extract: wsExtractProject,
-  open: wsOpen,
-  close: wsClose,
-  restore: wsRestoreProject,
-  msg: (t) => addAssistant(t),
-  push: (m) => { state.thread.push(m); persistSession(); },
-  state: () => state,
-  parseWx: parseWeatherQuery,
-  analyze: analyzeMessage,
-  geocode: resolvePlaceQuery
-};
-
 wsApplyWidth();
 wsHeader();
 wsRenderTree();
