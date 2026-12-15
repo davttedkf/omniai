@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Omni Coding Test Suite</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--panel:#11171e;--line:#27323e;--text:#edf2f7;--muted:#91a0af;--green:#6bc99a;--red:#ed858b;--amber:#e5bd78;--blue:#9fc3ef}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -30%,#1b2b3b 0,transparent 58%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1080px;margin:auto;padding:26px 22px 60px}header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:11px}.mark{width:35px;height:35px;border:1px solid #3b4b5c;border-radius:10px;display:grid;place-items:center;font-weight:800;background:linear-gradient(145deg,#263747,#111820)}h1{font-size:16px;margin:0;letter-spacing:-.3px}.sub{color:var(--muted);font-size:12px}
+button{border:1px solid var(--line);border-radius:9px;background:#1a232d;color:var(--text);padding:9px 13px;cursor:pointer}button:hover{background:#25313d}.primary{background:#e7edf4;color:#101820;border-color:#e7edf4;font-weight:650}.primary:hover{background:#fff}
+.intro{padding:24px 0 14px}.intro h2{font-size:24px;letter-spacing:-.7px;margin:0 0 6px}.intro p{margin:0;color:var(--muted);max-width:760px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:16px 0}.stat{border:1px solid var(--line);border-radius:12px;padding:14px;background:linear-gradient(180deg,#141b23,#10151b)}.stat strong{display:block;font-size:24px;letter-spacing:-.7px}.stat span{color:var(--muted);font-size:12px}
+.bar{height:6px;border-radius:9px;background:#222c36;overflow:hidden;margin:6px 0 18px}.bar i{display:block;height:100%;width:0;background:#a8c9ed;transition:width .25s}
+.list{display:grid;gap:8px}.row{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:start;border:1px solid #26313c;background:#121920;border-radius:10px;padding:11px}
+.num{color:var(--muted);font-size:12px;padding-top:2px}.name{font-weight:620;font-size:13px}.meta{font-size:11px;color:var(--muted);margin-top:2px}.reason{font-size:11px;color:var(--muted);margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.state{font-size:10px;border-radius:20px;padding:3px 8px;white-space:nowrap}.state.pass{color:var(--green);background:#183126}.state.fail{color:var(--red);background:#351f24}
+.note{border:1px solid #35485c;background:#121d28;border-radius:9px;padding:11px;color:#b8c8d8;font-size:11px;margin-top:16px}.note strong{color:#e3edf7}
+.footer{color:#738191;font-size:11px;margin-top:18px}.footer a{color:#b6d1ef;text-decoration:none}
+@media(max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="mark">O</div><div><h1>Omni Coding Test Suite</h1><div class="sub">Deterministic validators · no model calls</div></div></div>
+  <div><button class="primary" id="run">Run 30 tests</button></div>
+</header>
+<div class="intro">
+  <h2>Deterministic coding evaluation</h2>
+  <p>Every case runs against the real validator used by the app: Luau/Roblox API checks, JavaScript undefined identifiers, Python indentation, JSON, HTML, and CSS. Nothing here contacts a model, so results are reproducible and free.</p>
+</div>
+<div class="stats">
+  <div class="stat"><strong id="total">30</strong><span>Total tests</span></div>
+  <div class="stat"><strong id="passed" style="color:var(--green)">–</strong><span>Passed</span></div>
+  <div class="stat"><strong id="failed" style="color:var(--red)">–</strong><span>Failed</span></div>
+  <div class="stat"><strong id="rate">–</strong><span>Pass rate</span></div>
+</div>
+<div class="bar"><i id="bar"></i></div>
+<div class="list" id="list"><div class="reason">Press “Run 30 tests” to execute the suite.</div></div>
+<div class="note"><strong>What this proves:</strong> the static validators accept the 20 correct fixtures and reject the 10 deliberately broken ones with the expected diagnostic. It does not execute the code or prove runtime behavior, and it is not a substitute for Studio or a compiler.</div>
+<div class="footer">Related: <a href="./intelligence-lab.html">Intelligence Lab</a> · <a href="./stress-test.html">Stress test</a> · <a href="./index.html">Omni</a></div>
+</div>
+<script type="module">
+import { runFixtureSuite, CODING_EVAL_TESTS } from './omni-codeintel.js';
+
+const $ = (id) => document.getElementById(id);
+const langLabel = { luau: 'Luau', javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python', json: 'JSON', html: 'HTML', css: 'CSS' };
+
+function row(t, i, r) {
+  return '<div class="row"><span class="num">' + String(i + 1).padStart(2, '0') + '</span>' +
+    '<div><div class="name">' + t.name + '</div>' +
+    '<div class="meta">' + (langLabel[t.language] || t.language) + ' · checked by ' + r.checkedBy + '</div>' +
+    '<div class="reason">' + (r.pass ? 'Pass — ' : 'Fail — ') + r.reason + '</div></div>' +
+    '<span class="state ' + (r.pass ? 'pass' : 'fail') + '">' + (r.pass ? 'PASS' : 'FAIL') + '</span></div>';
+}
+
+$('total').textContent = CODING_EVAL_TESTS.length;
+$('run').textContent = 'Run ' + CODING_EVAL_TESTS.length + ' tests';
+
+$('run').onclick = () => {
+  const results = runFixtureSuite();
+  const passed = results.filter((r) => r.pass).length;
+  const failed = results.length - passed;
+  $('passed').textContent = passed;
+  $('failed').textContent = failed;
+  $('rate').textContent = Math.round((passed / results.length) * 100) + '%';
+  $('bar').style.width = (passed / results.length * 100) + '%';
+  $('bar').style.background = failed ? 'var(--amber)' : 'var(--green)';
+  $('list').innerHTML = results.map((r, i) => row(CODING_EVAL_TESTS[i], i, r)).join('');
+};
+</script>
+</body>
+</html>
