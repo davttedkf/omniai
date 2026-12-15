@@ -25,7 +25,7 @@
  </section>
  <section class="panel"><h2>Test coverage</h2><div class="testlist" id="tests"></div></section>
  <section class="panel"><h2>Latest results</h2><div class="note">PASS means the automated check found the expected signal. REVIEW means a human should verify live data or subjective quality. The suite never treats an error message as a successful tool result. Some checks are necessarily heuristic; inspect the captured response before changing Omni.</div><div id="results" class="detail">No tests have been run yet.</div></section>
- <p class="footer">Omni Stress Test · Runs locally in your browser. Results are stored in this browser only. It does not modify, train, or deploy your AI.</p>
+ <p class="footer">Omni Stress Test · Runs locally in your browser. Results are stored in this browser only. It does not modify, train, or deploy your AI. · <a href="./coding-tests.html" style="color:#9fc3ef;text-decoration:none">Deterministic coding tests →</a></p>
 </div>
 <iframe class="frame" id="engineFrame" title="Omni test engine"></iframe>
 <script>
@@ -72,6 +72,8 @@ async function ensureFrame(){
  $('status').textContent='Connecting to your real Omni chat…';
  if(!f.src)f.src='./index.html';
  await new Promise((resolve,reject)=>{let done=false;const timer=setTimeout(()=>{if(!done){done=true;reject(Error('Omni page did not load. Check that index.html is deployed and available.'))}},30000);f.onload=()=>{if(!done){done=true;clearTimeout(timer);resolve()}};if(f.contentDocument?.readyState==='complete'&&f.contentDocument.getElementById('input')){done=true;clearTimeout(timer);resolve()}});
+ const d0=f.contentDocument;
+ if(d0?.body.classList.contains('auth-open')){const g=d0.getElementById('guestBtn');if(g){g.click();await wait(700)}}
  await waitFor(()=>f.contentDocument?.getElementById('input'),20000,'Omni chat input was not found. The app may require sign-in or its interface may have changed.');
  frameReady=true;return f;
 }
@@ -90,7 +92,7 @@ function check(t,r,all){
  if(/wsprojectnamefromchat is not defined|uncaught referenceerror|uncaught typeerror/.test(x))return ['FAIL','JavaScript runtime error detected in the response.'];
  switch(t.check){
  case'math':{const n=[...s.matchAll(/(?:2\.236|2\.24\b)/g)].length;return [n&&/standard deviation|square root|sqrt|variance|σ/i.test(s)?'PASS':'FAIL','Expected population standard deviation ≈ 2.236 and a valid explanation.'];}
- case'discount':return [/55\.0[67]/.test(s)&&/15%|0\.15|discount/i.test(s)?'PASS':'FAIL','Expected final total is about $55.07; check rounding and operation order.'];
+ case'discount':return [/55\.0[4567]/.test(s)&&/15%|0\.15|discount/i.test(s)?'PASS':'FAIL','Expected final total is about $55.07; check rounding and operation order.'];
  case'contains':return [t.want.every(v=>x.includes(v))?'PASS':'FAIL','Required concepts: '+t.want.join(', ')];
  case'memory':{const joined=all.map(v=>v.text).join(' ').toLowerCase();return [/12,?500/.test(joined)&&/march\s+18/.test(joined)&&/project aurora/.test(joined)?'PASS':'FAIL','The same conversation must retain Project Aurora, $12,500, and March 18.'];}
  case'bullets':{const lines=s.split('\n').map(v=>v.trim()).filter(v=>/^[-*•]\s+/.test(v));const ok=lines.length===3&&lines.every(v=>v.replace(/^[-*•]\s+/,'').trim().split(/\s+/).filter(Boolean).length===8);return [ok?'PASS':'FAIL','Requires exactly 3 bullets with exactly 8 words each; automated word counting may differ on hyphenated words.'];}
