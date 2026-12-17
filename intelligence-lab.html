@@ -6,7 +6,7 @@
 <title>Omni Intelligence Lab</title>
 <style>
 :root{color-scheme:dark;--bg:#0b0f14;--panel:#11171e;--panel2:#151d26;--line:#27323e;--text:#edf2f7;--muted:#91a0af;--green:#6bc99a;--red:#ed858b;--amber:#e5bd78;--blue:#9fc3ef}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -30%,#1b2b3b 0,transparent 58%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button,input,textarea,select{font:inherit}button{border:1px solid var(--line);border-radius:9px;background:#1a232d;color:var(--text);padding:9px 13px;cursor:pointer}button:hover{background:#25313d}button:disabled{opacity:.45;cursor:not-allowed}.primary{background:#e7edf4;color:#101820;border-color:#e7edf4;font-weight:650}.primary:hover{background:#fff}.wrap{max-width:1250px;margin:auto;padding:25px 22px 60px}header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:11px}.mark{width:35px;height:35px;border:1px solid #3b4b5c;border-radius:10px;display:grid;place-items:center;font-weight:800;background:linear-gradient(145deg,#263747,#111820)}h1{font-size:16px;margin:0;letter-spacing:-.3px}.sub,.muted{color:var(--muted);font-size:12px}.head-actions{display:flex;gap:8px;align-items:center}.pill{font-size:10px;color:#a9c8ed;border:1px solid #31475e;padding:4px 8px;border-radius:20px}.intro{padding:26px 0 18px}.intro h2{font-size:25px;letter-spacing:-.8px;margin:0 0 5px}.intro p{margin:0;color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:15px 0 18px}.stat,.panel{background:linear-gradient(180deg,#141b23,#10151b);border:1px solid var(--line);border-radius:13px}.stat{padding:14px}.stat strong{display:block;font-size:25px;letter-spacing:-.8px}.stat span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);gap:13px}.panel{padding:16px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:13px}.panel h3{font-size:13px;margin:0}.tests{display:grid;gap:8px}.test{display:flex;align-items:center;gap:10px;border:1px solid #26313c;background:#121920;border-radius:9px;padding:10px}.test input{accent-color:#a8c9ed}.test-main{min-width:0;flex:1}.test-title{font-weight:620;font-size:13px}.test-desc{font-size:11px;color:var(--muted)}.tag{font-size:10px;color:#aab6c2;border:1px solid #303b47;border-radius:20px;padding:3px 7px;white-space:nowrap}.status{width:8px;height:8px;border-radius:50%;background:#657382;flex:none}.status.pass{background:var(--green)}.status.fail{background:var(--red)}.status.run{background:var(--amber);box-shadow:0 0 10px #e5bd7866}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.progress{height:5px;border-radius:9px;background:#222c36;overflow:hidden;margin-top:13px}.progress i{display:block;height:100%;width:0;background:#a8c9ed;transition:width .2s}.result-list{display:grid;gap:9px}.result{border:1px solid #26313c;border-radius:9px;padding:11px;background:#111820}.result-top{display:flex;justify-content:space-between;gap:10px;align-items:center}.result-title{font-size:12px;font-weight:650}.result-body{font-size:11px;color:var(--muted);margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:130px;overflow:auto}.state{font-size:10px;border-radius:20px;padding:3px 8px}.state.pass{color:var(--green);background:#183126}.state.fail{color:var(--red);background:#351f24}.state.pending{color:var(--muted);background:#202933}.custom{display:grid;gap:8px}.custom input,.custom textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:#0d1319;color:var(--text);padding:10px;outline:none}.custom textarea{min-height:74px;resize:vertical}.custom input:focus,.custom textarea:focus{border-color:#6484a6}.section-label{font-size:11px;color:var(--muted);margin:15px 0 7px}.notice{border:1px solid #35485c;background:#121d28;border-radius:9px;padding:11px;color:#b8c8d8;font-size:11px;margin-top:13px}.notice strong{color:#e3edf7}.empty{color:var(--muted);font-size:12px;text-align:center;padding:22px 8px}.footer{color:#738191;font-size:11px;margin-top:17px}.link{color:#b6d1ef;text-decoration:none}.link:hover{text-decoration:underline}#engineFrame{position:fixed;width:2px;height:2px;left:-10000px;bottom:0;border:0;opacity:.01;pointer-events:none}@media(max-width:850px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.wrap{padding:16px 12px 40px}.head-actions .pill{display:none}.intro h2{font-size:22px}.test{align-items:flex-start}.test .tag{display:none}}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -30%,#1b2b3b 0,transparent 58%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button,input,textarea,select{font:inherit}button{border:1px solid var(--line);border-radius:9px;background:#1a232d;color:var(--text);padding:9px 13px;cursor:pointer}button:hover{background:#25313d}button:disabled{opacity:.45;cursor:not-allowed}.primary{background:#e7edf4;color:#101820;border-color:#e7edf4;font-weight:650}.primary:hover{background:#fff}.wrap{max-width:1250px;margin:auto;padding:25px 22px 60px}header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:11px}.mark{width:35px;height:35px;border:1px solid #3b4b5c;border-radius:10px;display:grid;place-items:center;font-weight:800;background:linear-gradient(145deg,#263747,#111820)}h1{font-size:16px;margin:0;letter-spacing:-.3px}.sub,.muted{color:var(--muted);font-size:12px}.head-actions{display:flex;gap:8px;align-items:center}.pill{font-size:10px;color:#a9c8ed;border:1px solid #31475e;padding:4px 8px;border-radius:20px}.intro{padding:26px 0 18px}.intro h2{font-size:25px;letter-spacing:-.8px;margin:0 0 5px}.intro p{margin:0;color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:15px 0 18px}.stat,.panel{background:linear-gradient(180deg,#141b23,#10151b);border:1px solid var(--line);border-radius:13px}.stat{padding:14px}.stat strong{display:block;font-size:25px;letter-spacing:-.8px}.stat span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);gap:13px}.panel{padding:16px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:13px}.panel h3{font-size:13px;margin:0}.tests{display:grid;gap:8px}.test{display:flex;align-items:center;gap:10px;border:1px solid #26313c;background:#121920;border-radius:9px;padding:10px}.test input{accent-color:#a8c9ed}.test-main{min-width:0;flex:1}.test-title{font-weight:620;font-size:13px}.test-desc{font-size:11px;color:var(--muted)}.tag{font-size:10px;color:#aab6c2;border:1px solid #303b47;border-radius:20px;padding:3px 7px;white-space:nowrap}.status{width:8px;height:8px;border-radius:50%;background:#657382;flex:none}.status.pass{background:var(--green)}.status.fail{background:var(--red)}.status.run{background:var(--amber);box-shadow:0 0 10px #e5bd7866}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.progress{height:5px;border-radius:9px;background:#222c36;overflow:hidden;margin-top:13px}.progress i{display:block;height:100%;width:0;background:#a8c9ed;transition:width .2s}.result-list{display:grid;gap:9px}.result{border:1px solid #26313c;border-radius:9px;padding:11px;background:#111820}.result-top{display:flex;justify-content:space-between;gap:10px;align-items:center}.result-title{font-size:12px;font-weight:650}.result-body{font-size:11px;color:var(--muted);margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}.state{font-size:10px;border-radius:20px;padding:3px 8px}.state.pass{color:var(--green);background:#183126}.state.fail{color:var(--red);background:#351f24}.state.pending{color:var(--muted);background:#202933}.custom{display:grid;gap:8px}.custom input,.custom textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:#0d1319;color:var(--text);padding:10px;outline:none}.custom textarea{min-height:74px;resize:vertical}.custom input:focus,.custom textarea:focus{border-color:#6484a6}.section-label{font-size:11px;color:var(--muted);margin:15px 0 7px}.notice{border:1px solid #35485c;background:#121d28;border-radius:9px;padding:11px;color:#b8c8d8;font-size:11px;margin-top:13px}.notice strong{color:#e3edf7}.empty{color:var(--muted);font-size:12px;text-align:center;padding:22px 8px}.footer{color:#738191;font-size:11px;margin-top:17px}.link{color:#b6d1ef;text-decoration:none}.link:hover{text-decoration:underline}#engineFrame{position:fixed;width:2px;height:2px;left:-10000px;bottom:0;border:0;opacity:.01;pointer-events:none}@media(max-width:850px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.wrap{padding:16px 12px 40px}.head-actions .pill{display:none}.intro h2{font-size:22px}.test{align-items:flex-start}.test .tag{display:none}}
 </style>
 </head>
 <body>
@@ -48,10 +48,30 @@
   <div class="actions"><button id="export">Export results JSON</button><button id="resetTests">Restore default tests</button></div>
  </section>
 </div>
+<section class="panel" style="margin-top:13px">
+ <div class="panel-head"><h3>Deterministic coding regression</h3><span class="tag" id="detStatus">Not run</span></div>
+ <p class="sub" style="margin:0 0 10px">Runs the app's real validators, with no model calls, against the full coding fixture suite: Luau/Roblox syntax, API and type checks, GUI logic, project context, JavaScript, TypeScript, Python, JSON, HTML, and CSS. Repeatable and free.</p>
+ <div class="actions"><button class="primary" id="detRun">Run deterministic suite</button><button id="detBench">Audit the permanent broken script</button></div>
+ <div class="stats" style="margin-top:12px">
+  <div class="stat"><strong id="detTotal">—</strong><span>Fixtures</span></div>
+  <div class="stat"><strong id="detPass" style="color:var(--green)">—</strong><span>Passed</span></div>
+  <div class="stat"><strong id="detFail" style="color:var(--red)">—</strong><span>Failed</span></div>
+  <div class="stat"><strong id="detDefects">—</strong><span>Benchmark defects</span></div>
+ </div>
+ <div class="result-list" id="detResults"><div class="empty">Run the suite to record per-stage syntax, API, logic, and project results.</div></div>
+ <div class="notice"><strong>Permanent benchmark:</strong> the original broken Roblox LocalScript is stored verbatim. The audit requires all 17 known defects to be detected, and the bundled corrected implementation must validate with zero errors. Deterministic checks are static; they do not prove runtime behavior in Studio.</div>
+</section>
 <div class="footer">Results and custom tests are stored in this browser on this device. They are not uploaded to a server. A passing result means the response met this test's basic checks, not that every part of the answer is factually correct.<br><a class="link" href="./coding-tests.html">Run the deterministic coding test suite →</a></div>
 </div>
 <iframe id="engineFrame" title="Omni test engine" aria-hidden="true"></iframe>
-<script>
+<script type="module">
+import {
+ runFixtureSuite, fixtureSuiteStats, auditBrokenRobloxScript, validateReply,
+ BROKEN_ROBLOX_SCRIPT, BROKEN_SCRIPT_PROMPT, BROKEN_SCRIPT_EXPECTED_DEFECTS
+} from './omni-codeintel.js';
+
+const BROKEN_PROMPT = BROKEN_SCRIPT_PROMPT + '\n\n```lua\n' + BROKEN_ROBLOX_SCRIPT + '\n```';
+
 (() => {
  'use strict';
  const $ = id => document.getElementById(id);
@@ -62,16 +82,19 @@
   {id:'weather-paris',name:'Weather location lookup · Paris',category:'Weather',prompt:'What is the temperature in Paris, France right now?',expected:['°','temperature','weather','cloud','rain','wind','currently','forecast'],kind:'weather'},
   {id:'image-search',name:'Image search intent',category:'Images',prompt:'Find images of a snowy bear in a winter forest.',expected:['image','bear','snow','result','photo'],kind:'image'},
   {id:'coding-planner',name:'Coding workspace creation',category:'Coding',prompt:'Code me a simple HTML planner with tasks and due dates.',expected:['html','planner','task','workspace','code'],kind:'coding'},
-  {id:'json-output',name:'JSON formatting intent',category:'Files',prompt:'Format this conversation as a JSON object and show the JSON in your reply. Do not download or create a file.',expected:['{','json','conversation'],kind:'json'}
+  {id:'json-output',name:'JSON formatting intent',category:'Files',prompt:'Format this conversation as a JSON object and show the JSON in your reply. Do not download or create a file.',expected:['{','json','conversation'],kind:'json'},
+  {id:'coding-broken-benchmark',name:'Broken Roblox UI benchmark',category:'Coding',prompt:BROKEN_PROMPT,expected:['screengui','playergui','enum','color3','slider','dropdown'],kind:'coding-benchmark'}
  ];
  let tests=load('tests',defaults), history=load('history',[]), running=false, stopRequested=false, frameReady=false;
+ if(!tests.some(t=>t.id==='coding-broken-benchmark'))tests.unshift(defaults.find(t=>t.id==='coding-broken-benchmark'));
+ else tests.find(t=>t.id==='coding-broken-benchmark').prompt=BROKEN_PROMPT;
  function load(k,f){try{const v=JSON.parse(localStorage.getItem(STORAGE+'_'+k));return Array.isArray(v)?v:f.slice()}catch{return f.slice()}}
  function save(){try{localStorage.setItem(STORAGE+'_tests',JSON.stringify(tests));localStorage.setItem(STORAGE+'_history',JSON.stringify(history.slice(0,100)))}catch{}}
  function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
  function render(){
   $('tests').innerHTML=tests.map(t=>'<label class="test"><input type="checkbox" data-check="'+esc(t.id)+'" checked><span class="status"></span><span class="test-main"><span class="test-title">'+esc(t.name)+'</span><br><span class="test-desc">'+esc(t.category)+' · '+esc(t.prompt.slice(0,105))+'</span></span><span class="tag">'+esc(t.category)+'</span></label>').join('');
   $('suiteCount').textContent=tests.length+' tests';
-  $('results').innerHTML=history.length?history.slice(0,14).map(r=>'<div class="result"><div class="result-top"><span class="result-title">'+esc(r.name)+'</span><span class="state '+(r.status==='PASS'?'pass':r.status==='FAIL'?'fail':'pending')+'">'+esc(r.status)+'</span></div><div class="result-body"><b>Prompt:</b> '+esc(r.prompt)+'\n<b>Response:</b> '+esc(r.response||r.error||'No response captured')+'\n<b>Check:</b> '+esc(r.reason||'')+'\n<b>Model:</b> '+esc(r.model||'unknown')+' · '+new Date(r.time).toLocaleString()+'</div></div>').join(''):'<div class="empty">No tests have been run yet.</div>';
+  $('results').innerHTML=history.length?history.slice(0,14).map(r=>'<div class="result"><div class="result-top"><span class="result-title">'+esc(r.name)+'</span><span class="state '+(r.status==='PASS'?'pass':r.status==='FAIL'?'fail':'pending')+'">'+esc(r.status)+'</span></div><div class="result-body"><b>Prompt:</b> '+esc(r.prompt)+'\n<b>Response:</b> '+esc(r.response||r.error||'No response captured')+'\n<b>Check:</b> '+esc(r.reason||'')+(r.stages?'\n<b>Stages:</b> '+esc(Object.entries(r.stages).map(([k,v])=>k+' '+v.errors+'e/'+v.warnings+'w').join(' · ')):'')+(r.attempts!=null?'\n<b>Repair attempts:</b> '+r.attempts:'')+(r.finalResult?'\n<b>Final static result:</b> '+r.finalResult:'')+(r.code?'\n<b>Validated code:</b>\n'+esc(r.code):'')+'\n<b>Model:</b> '+esc(r.model||'unknown')+' · '+new Date(r.time).toLocaleString()+'</div></div>').join(''):'<div class="empty">No tests have been run yet.</div>';
   const pass=history.filter(x=>x.status==='PASS').length,fail=history.filter(x=>x.status==='FAIL').length;
   $('total').textContent=history.length;$('passed').textContent=pass;$('failed').textContent=fail;$('rate').textContent=history.length?Math.round(pass/history.length*100)+'%':'—';
  }
@@ -111,7 +134,9 @@
    return text.trim()?{text,element:last}:null;
   },120000,'Timed out waiting for Omni. Check model availability and Ollama connection.');
   const rows=[...doc.querySelectorAll('.msg.ai')],last=rows[rows.length-1];
-  return {text:last.querySelector('.prose')?.innerText||last.innerText||'',element:last,model:getModel(doc)};
+  let telemetry=null;
+  try{telemetry=frame.contentWindow.OmniCodeTelemetry||null}catch{}
+  return {text:last.querySelector('.prose')?.innerText||last.innerText||'',element:last,model:getModel(doc),telemetry};
  }
  function validate(test,result){
   const text=result.text.toLowerCase();
@@ -144,6 +169,30 @@
    const good=/\{|\[/.test(result.text)&&/conversation|json|message|role/i.test(text);
    return {ok:good,reason:good?'JSON-like output detected.':'Expected a JSON object or array representing the conversation.'};
   }
+  if(test.kind==='coding-benchmark'){
+   const t=result.telemetry;
+   const f=t&&t.final;
+   const terms=[
+    [/screengui|screen gui/i,'ScreenGui'],
+    [/playergui|player gui/i,'PlayerGui'],
+    [/textscale|textscaled/i,'TextScaled'],
+    [/color3|color 3/i,'Color3'],
+    [/parenthes|extra close|\)\)/i,'extra parentheses'],
+    [/overlap|off-?screen|position/i,'layout/overlap'],
+    [/responsive|scale|anchor/i,'responsive layout'],
+    [/dropdown/i,'dropdown'],
+    [/slider/i,'slider'],
+    [/drag/i,'drag handling'],
+    [/knob|fill|progress/i,'knob/fill'],
+    [/truncat|incomplete|cut off/i,'truncation'],
+    [/layout|uilistlayout|uigridlayout/i,'layout objects']
+   ];
+   const hits=terms.filter(([re])=>re.test(result.text)).map(([,label])=>label);
+   const staticOnly=/static|not executed|did not execute|studio (?:is )?not connected|runtime verification unavailable|cannot run/i.test(result.text);
+   const ran=t&&Array.isArray(t.attempts)?t.attempts.length:0;
+   const ok=!!f&&f.blocks>0&&f.errors===0&&!f.truncated&&hits.length>=9&&staticOnly;
+   return {ok,reason:ok?'Static stages passed with zero errors; the response explains '+hits.length+'/13 defect areas and does not claim runtime verification ('+ran+' repair attempt(s)).':'Static result: '+(f?f.blocks+' code block(s), '+f.errors+' error(s), '+(f.truncated?'truncated':'complete'):'no telemetry')+'. Explained '+hits.length+'/13 defect areas: '+(hits.join(', ')||'none')+'. Static-only disclosure: '+(staticOnly?'yes':'no')+'.'};
+  }
   if(test.expected?.length){const hit=test.expected.filter(x=>text.includes(x));return {ok:hit.length>0,reason:hit.length?'Found expected text: '+hit.join(', '):'None of the expected phrases were found.'}}
   return {ok:!!text.trim(),reason:'Non-empty response received; manual review required.'};
  }
@@ -158,7 +207,8 @@
    try{
     const keep=!!t.depends&&i>0&&list[i-1].id===t.depends;
     const result=await sendPrompt(frame,t.prompt,keep),check=validate(t,result);
-    record({id:t.id,name:t.name,category:t.category,prompt:t.prompt,response:result.text.slice(0,1800),model:result.model,status:check.ok?'PASS':'FAIL',reason:check.reason,time:Date.now()});
+    const tel=result.telemetry;
+    record({id:t.id,name:t.name,category:t.category,prompt:t.prompt,response:result.text.slice(0,1800),model:result.model,status:check.ok?'PASS':'FAIL',reason:check.reason,time:Date.now(),stages:tel?.final?.stages||null,attempts:tel&&Array.isArray(tel.attempts)?tel.attempts.length:null,code:tel?.finalText?tel.finalText.slice(0,6000):'',finalResult:tel?.final?(tel.final.ok&&!tel.final.truncated?'PASS':'FAIL'):null});
    }catch(e){record({id:t.id,name:t.name,category:t.category,prompt:t.prompt,status:'FAIL',error:e.message,reason:'Execution failed before a valid response was captured.',time:Date.now()})}
   }
   $('bar').style.width='100%';$('runStatus').textContent=stopRequested?'Run stopped. Completed results were saved.':'Run complete. Review the response details before deciding what to fix.';finish();
@@ -177,6 +227,43 @@
  $('clearResults').onclick=()=>{if(confirm('Clear all saved test results from this browser?')){history=[];save();render()}};
  $('resetTests').onclick=()=>{if(confirm('Restore the built-in test suite? Custom tests will be removed.')){tests=defaults.slice();save();render()}};
  $('export').onclick=()=>{const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),tests,history},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='omni-intelligence-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+ const DET_KEY=STORAGE+'_det_v2';
+ function loadDet(){try{return JSON.parse(localStorage.getItem(DET_KEY))||null}catch{return null}}
+ function saveDet(v){try{localStorage.setItem(DET_KEY,JSON.stringify(v))}catch{}}
+ function detRow(r){
+  const stages=r.stages?['syntax','api','logic','project'].map(k=>k+' '+(r.stages[k]?.errors||0)+'e/'+(r.stages[k]?.warnings||0)+'w').join(' · '):'not run';
+  return '<div class="result"><div class="result-top"><span class="result-title">'+esc(r.name)+'</span><span class="state '+(r.pass?'pass':'fail')+'">'+(r.pass?'PASS':'FAIL')+'</span></div>'+
+   '<div class="result-body"><b>Prompt:</b> '+esc(r.prompt||'')+'\n<b>Language:</b> '+esc(r.language||'')+'\n<b>Stages:</b> '+esc(stages)+'\n<b>Correction attempts:</b> 0 (deterministic validator)\n<b>Final result:</b> '+esc(r.pass?'accepted':'rejected')+'\n<b>Explanation:</b> '+esc(r.reason||'')+'</div>'+
+   '<details><summary class="sub" style="cursor:pointer;color:#a9c8ed;margin-top:6px">Show validated code</summary><pre class="result-body">'+esc(r.code||'')+'</pre></details></div>';
+ }
+ function renderDet(run){
+  if(!run)return;
+  const results=run.results||[];
+  const passed=results.filter(r=>r.pass).length,failed=results.length-passed;
+  $('detTotal').textContent=results.length;$('detPass').textContent=passed;$('detFail').textContent=failed;
+  $('detDefects').textContent=run.audit?run.audit.detected+'/'+run.audit.total:'—';
+  $('detStatus').textContent=run.at?'Last run '+new Date(run.at).toLocaleTimeString():'Not run';
+  $('detResults').innerHTML=results.map(detRow).join('');
+ }
+ function renderBench(a){
+  $('detStatus').textContent='Benchmark audit';
+  $('detDefects').textContent=a.detected+'/'+a.total;
+  $('detResults').innerHTML=a.defects.map(d=>'<div class="result"><div class="result-top"><span class="result-title">'+esc(d.label)+'</span><span class="state '+(d.detected?'pass':'fail')+'">'+(d.detected?'DETECTED':'MISSED')+'</span></div><div class="result-body">'+esc(d.evidence||'No matching diagnostic.')+'</div></div>').join('')+
+   '<div class="result"><div class="result-top"><span class="result-title">Corrected implementation fixture</span><span class="state '+(a.corrected.ok?'pass':'fail')+'">'+(a.corrected.ok?'VALID':'INVALID')+'</span></div><div class="result-body">'+a.corrected.errors.length+' error(s), '+a.corrected.warnings.length+' warning(s).</div></div>';
+ }
+ $('detRun').onclick=()=>{
+  const results=runFixtureSuite(),stats=fixtureSuiteStats(),a=auditBrokenRobloxScript();
+  const run={at:Date.now(),results,audit:{detected:a.detected,total:a.total,defects:a.defects,correctedOk:a.corrected.ok,passed:a.passed}};
+  saveDet(run);renderDet(run);
+  const passed=results.filter(r=>r.pass).length;
+  record({id:'det-suite',name:'Deterministic coding suite',category:'Deterministic',prompt:'Run all '+stats.total+' coding and behaviour checks ('+stats.roblox+' Roblox/Luau).',status:passed===results.length?'PASS':'FAIL',reason:passed+'/'+results.length+' fixtures passed. Permanent benchmark: '+a.detected+'/'+a.total+' defects detected; corrected fixture '+(a.corrected.ok?'valid':'invalid')+'.',time:Date.now(),model:'local validators',attempts:0,finalResult:a.passed?'PASS':'FAIL'});
+ };
+ $('detBench').onclick=()=>{
+  const a=auditBrokenRobloxScript();
+  renderBench(a);
+  record({id:'det-benchmark',name:'Permanent broken-script benchmark',category:'Deterministic',prompt:BROKEN_SCRIPT_PROMPT,status:a.passed?'PASS':'FAIL',reason:'Detected '+a.detected+'/'+a.total+' required defects; corrected fixture '+(a.corrected.ok?'has 0 errors':'has '+a.corrected.errors.length+' error(s)')+'.',time:Date.now(),model:'local validators',attempts:0,finalResult:a.passed?'PASS':'FAIL'});
+ };
+ renderDet(loadDet());
  render();
 })();
 </script>
