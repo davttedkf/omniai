@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Omni</title>
 <link rel="icon" href="favicon.png" type="image/png">
 <script src="https://unpkg.com/lucide@0.451.0/dist/umd/lucide.min.js" defer></script>
@@ -32,6 +32,8 @@
     --t-violet: #b39dff; --t-violet-bg: rgba(167, 139, 250, .14);
     --t-teal: #5eead4;   --t-teal-bg: rgba(45, 212, 191, .12);
     --t-amber: #fcd34d;  --t-amber-bg: rgba(251, 191, 36, .12);
+    --danger: #f08a8f;
+    --think-hi: #ffffff;
     color-scheme: dark;
   }
   :root[data-theme="light"] {
@@ -54,6 +56,8 @@
     --t-violet: #7c3aed; --t-violet-bg: rgba(124, 58, 237, .10);
     --t-teal: #0d9488;   --t-teal-bg: rgba(13, 148, 136, .10);
     --t-amber: #b45309;  --t-amber-bg: rgba(180, 83, 9, .10);
+    --danger: #c0393f;
+    --think-hi: #111114;
     color-scheme: light;
   }
 
@@ -79,7 +83,7 @@
   .icon-sm .lucide { width: 15px; height: 15px; }
 
   /* ============ shell ============ */
-  .shell { display: flex; height: 100dvh; }
+  .shell { display: flex; height: 100dvh; height: var(--app-h, 100dvh); }
 
   /* ============ sidebar ============ */
   .sidebar {
@@ -506,7 +510,9 @@
     color: var(--text); font: inherit; line-height: 1.5;
     max-height: 200px; min-height: 24px;
     padding: 3px 6px 6px 1px;
+    overflow-y: auto; scrollbar-width: none;
   }
+  textarea#input::-webkit-scrollbar { width: 0; height: 0; display: none; }
   textarea#input::placeholder { color: var(--faint); }
   textarea#input:focus { outline: none; }
 
@@ -545,37 +551,78 @@
   .send-btn:not(:disabled):active { transform: scale(.93); }
   .send-btn.stop { background: var(--accent); color: #fff; }
 
-  /* model menu */
+  /* model menu — Z.ai-style model + effort switcher, themed with site tokens */
   .model-menu {
-    position: absolute; right: 0; bottom: calc(100% + 8px);
-    width: 300px; background: var(--surface);
-    border: 1px solid var(--border); border-radius: 16px;
-    box-shadow: var(--shadow); padding: 6px; z-index: 40;
-    display: none; transform-origin: bottom right;
+    position: absolute; right: 0; bottom: calc(100% + 10px);
+    width: 336px; max-width: calc(100vw - 24px);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 22px;
+    box-shadow: var(--shadow), 0 3px 10px rgba(0, 0, 0, .16);
+    padding: 14px;
+    z-index: 40; transform-origin: bottom right;
+    visibility: hidden; opacity: 0; pointer-events: none;
+    transform: translateY(6px) scale(.97);
+    transition: opacity .16s ease, transform .18s cubic-bezier(.2, .8, .3, 1), visibility 0s linear .18s;
   }
-  .model-menu.open { display: block; animation: pop .16s cubic-bezier(.2, .8, .3, 1); }
-  @keyframes pop {
-    from { opacity: 0; transform: translateY(6px) scale(.97); }
-    to { opacity: 1; transform: none; }
+  .model-menu.open {
+    visibility: visible; opacity: 1; pointer-events: auto; transform: none;
+    transition: opacity .16s ease, transform .18s cubic-bezier(.2, .8, .3, 1), visibility 0s;
   }
-  .menu-head {
-    font-size: 10.5px; font-weight: 700; letter-spacing: .07em;
-    text-transform: uppercase; color: var(--faint); padding: 8px 9px 6px;
-  }
+  .mm-models { max-height: min(46vh, 340px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding: 0; scrollbar-width: thin; }
+  .mm-models::-webkit-scrollbar { width: 6px; }
+  .mm-models::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
   .menu-item {
-    display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left;
-    padding: 9px; border-radius: 10px; transition: background .13s;
+    display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+    padding: 11px 14px; border-radius: 13px;
+    font-size: 18px; font-weight: 400; letter-spacing: -.01em; line-height: 1.3;
+    color: var(--text); background: transparent;
+    transition: background .13s ease, color .13s ease; outline: none;
   }
-  .menu-item:hover { background: var(--surface-2); }
-  .menu-item .body { flex: 1; min-width: 0; }
-  .menu-item .t { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
-  .menu-item .s { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
-  .menu-item .check { color: var(--accent); opacity: 0; width: 15px; height: 15px; margin-top: 2px; }
+  .menu-item:hover, .menu-item:focus-visible { background: var(--surface-2); }
+  .menu-item[aria-selected="true"] {
+    background: var(--surface-2);
+    background: color-mix(in srgb, var(--text) 8%, var(--surface));
+  }
+  .menu-item:focus-visible { box-shadow: inset 0 0 0 1.5px var(--border-strong); }
+  .menu-item.is-unavailable { opacity: .48; }
+  .menu-item .mm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu-item .check { color: var(--text); opacity: 0; width: 22px; height: 22px; flex: none; stroke-width: 2.2; transition: opacity .12s ease; }
   .menu-item[aria-selected="true"] .check { opacity: 1; }
-  .tag {
-    font-size: 9.5px; font-weight: 700; letter-spacing: .04em;
-    padding: 1px 5px; border-radius: 4px;
-    background: var(--accent-soft); color: var(--accent); text-transform: uppercase;
+  .mm-note { padding: 10px 14px 12px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .mm-divider { height: 1px; background: var(--border); margin: 12px 2px 14px; }
+  .mm-effort { padding: 0 2px; }
+  .mm-effort-head { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 11px; }
+  .mm-effort-label { font-size: 17px; font-weight: 400; letter-spacing: -.01em; color: var(--muted); }
+  .mm-effort-value { font-size: 19px; font-weight: 500; letter-spacing: -.015em; color: var(--text); }
+  .mm-effort .effort-slider { padding: 0; }
+  .mm-effort .effort-fill { display: none; }
+  .mm-effort .effort-track {
+    height: 54px; border-radius: 16px;
+    background: var(--surface-2);
+    background: color-mix(in srgb, var(--text) 6%, var(--surface));
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .mm-effort .effort-tick { width: 4px; height: 11px; border-radius: 2px; background: var(--faint); opacity: 1; }
+  .mm-effort .effort-tick.on { background: var(--faint); opacity: 1; }
+  .mm-effort .effort-tick:nth-child(2),
+  .mm-effort .effort-tick:nth-child(4) { display: none; }
+  .mm-effort .effort-thumb {
+    width: 20px; height: 38px; border-radius: 8px;
+    background: var(--bg);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .32);
+  }
+  :root[data-theme="light"] .mm-effort .effort-thumb { background: var(--text); }
+  .mm-effort .effort-slider:hover .effort-thumb { transform: translate(-50%, -50%) scale(1.04); }
+  .mm-effort .effort-slider:active .effort-thumb,
+  .mm-effort .effort-slider.dragging .effort-thumb { transform: translate(-50%, -50%) scale(1.06); }
+  .mm-effort .effort-slider:focus-visible .effort-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mm-effort .effort-slider:focus-visible .effort-track { box-shadow: 0 0 0 2px var(--accent-soft), inset 0 0 0 1px var(--border-strong); }
+  @media (max-width: 640px) {
+    .model-menu { left: 0; right: 0; width: auto; max-width: none; border-radius: 20px; padding: 12px; }
+    .mm-models { max-height: 34vh; }
+    .menu-item { font-size: 17px; padding: 10px 12px; }
+    .mm-effort .effort-track { height: 50px; }
   }
 
   /* download bar */
@@ -717,6 +764,60 @@
   .set-row .d { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 2px; }
   .set-row .val { font-size: 12.5px; font-weight: 600; color: var(--text); flex: none; }
   .set-row .plan-pill { flex: none; }
+
+  .effort-slider { padding: 2px 0 6px; user-select: none; -webkit-user-select: none; outline: none; }
+  .effort-readout {
+    display: flex; align-items: center; justify-content: center; gap: 1px;
+    margin-bottom: 13px; font-size: 13px; font-weight: 600; letter-spacing: -.01em; color: var(--text);
+  }
+  .effort-readout .lucide { width: 14px; height: 14px; color: var(--muted); }
+  .effort-track {
+    position: relative; height: 34px; border-radius: 999px;
+    background: var(--surface-2); cursor: pointer; touch-action: none;
+  }
+  .effort-fill {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    border-radius: 999px 0 0 999px;
+    width: calc(20px + var(--p, 0) * (100% - 40px));
+    background: linear-gradient(180deg, #4a94ff, #2f7df6);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+    transition: width .16s cubic-bezier(.22, 1, .36, 1);
+    will-change: width;
+  }
+  .effort-tick {
+    position: absolute; top: 50%; width: 5px; height: 5px; border-radius: 50%;
+    transform: translate(-50%, -50%); background: var(--muted); opacity: .45;
+    pointer-events: none; transition: opacity .15s, background .15s;
+  }
+  .effort-tick.on { background: #fff; opacity: .62; }
+  .effort-thumb {
+    position: absolute; top: 50%; width: 40px; height: 40px; border-radius: 50%;
+    left: calc(20px + var(--p, 0) * (100% - 40px));
+    transform: translate(-50%, -50%); background: #fff; pointer-events: none;
+    box-shadow: 0 3px 9px rgba(0, 0, 0, .42), 0 0 0 1px rgba(0, 0, 0, .03);
+    transition: left .16s cubic-bezier(.22, 1, .36, 1), transform .15s ease, box-shadow .15s ease;
+    will-change: left, transform;
+  }
+  @media (hover: hover) {
+    .effort-slider:hover .effort-thumb {
+      transform: translate(-50%, -50%) scale(1.07);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, .46);
+    }
+    .effort-slider:hover .effort-fill { filter: brightness(1.04); }
+  }
+  .effort-slider:active .effort-thumb,
+  .effort-slider.dragging .effort-thumb {
+    transform: translate(-50%, -50%) scale(1.11);
+    box-shadow: 0 5px 15px rgba(0, 0, 0, .5);
+  }
+  .effort-slider.dragging { cursor: grabbing; }
+  .effort-slider.dragging .effort-fill,
+  .effort-slider.dragging .effort-thumb { transition: transform .15s ease, box-shadow .15s ease; }
+  .effort-slider:focus-visible .effort-thumb { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .effort-slider:focus-visible .effort-track { box-shadow: 0 0 0 3px var(--accent-soft); }
+  .studio-perms { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .studio-perms .btn { margin-top: 0; height: 30px; font-size: 12px; }
+  @media (max-width: 640px) { .effort-track { height: 32px; } .effort-thumb { width: 26px; height: 26px; } }
 
   .theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
   .theme-card {
@@ -934,13 +1035,124 @@
 
   .think-status {
     display: inline-flex; align-items: center; gap: 7px;
-    font-size: 12px; color: var(--muted); margin: 0 0 8px;
+    font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 0 0 8px;
+    min-height: 20px;
   }
   .mini-spin {
     width: 12px; height: 12px; border-radius: 50%;
     border: 1.5px solid var(--border-strong); border-top-color: var(--accent);
     animation: wsSpin .8s linear infinite; flex: none;
   }
+  .thinking-text {
+    display: inline-block;
+    color: var(--muted);
+    background-image: linear-gradient(100deg,
+      var(--muted) 0%, var(--muted) 38%,
+      var(--think-hi) 50%,
+      var(--muted) 62%, var(--muted) 100%);
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: thinkSweep 1.9s linear infinite;
+    will-change: background-position;
+  }
+  @keyframes thinkSweep {
+    from { background-position: 100% 0; }
+    to { background-position: 0% 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .thinking-text {
+      animation: none; background: none; color: var(--muted);
+      -webkit-text-fill-color: currentColor;
+    }
+  }
+  body.reduce-motion .thinking-text {
+    animation: none !important; background: none !important; color: var(--muted) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+
+  /* ============ live activity + plan ============ */
+  .activity { width: min(640px, 100%); margin: 0 0 9px; }
+  .activity-head {
+    display: inline-flex; align-items: center; gap: 7px;
+    max-width: 100%; padding: 3px 6px 3px 2px; margin-left: -2px;
+    border-radius: 8px; color: var(--muted); font-size: 12.5px; line-height: 1.4;
+    transition: background .15s ease, color .15s ease; text-align: left;
+  }
+  .activity-head:hover { background: var(--surface-2); color: var(--text); }
+  .activity-head > .lucide { width: 15px; height: 15px; stroke-width: 1.75; color: var(--muted); }
+  .activity-title { font-weight: 600; color: var(--text); white-space: nowrap; }
+  .activity-meta { color: var(--faint); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .activity-chev { width: 13px !important; height: 13px !important; color: var(--faint); transition: transform .18s ease; }
+  .activity:not(.is-open) .activity-chev { transform: rotate(-90deg); }
+  .activity:not(.is-open) .activity-list { display: none; }
+  .activity-list { list-style: none; margin: 5px 0 0; padding: 0 0 0 1px; display: flex; flex-direction: column; gap: 6px; }
+  .act { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; line-height: 1.45; color: var(--muted); animation: actIn .2s ease both; }
+  .act-icon { width: 16px; height: 16px; display: grid; place-items: center; margin-top: 1px; color: var(--faint); flex: none; }
+  .act-icon .lucide { width: 15px; height: 15px; stroke-width: 1.75; }
+  .act-body { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 7px; }
+  .act-label { color: var(--muted); }
+  .act-detail { color: var(--faint); font-size: 11.5px; overflow-wrap: anywhere; }
+  .act[data-status="running"] .act-icon { color: var(--accent); }
+  .act[data-status="running"] .act-icon .lucide { animation: actPulse 1.3s ease-in-out infinite; }
+  .act[data-status="failed"] .act-icon, .act[data-status="failed"] .act-label, .act[data-status="failed"] .act-detail { color: var(--danger); }
+  .act-repeat { font-size: 10.5px; color: var(--faint); border: 1px solid var(--border); border-radius: 999px; padding: 0 5px; }
+  .activity.is-done .activity-title { font-weight: 550; color: var(--muted); }
+  .activity.is-done .activity-head > .lucide { color: var(--faint); }
+  .activity.has-fail .activity-head > .lucide:first-child { color: var(--danger); }
+  @keyframes actIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+  @keyframes actPulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+
+  .plan-card { width: min(640px, 100%); margin: 0 0 9px; padding: 1px 0 1px 10px; border-left: 2px solid var(--border-strong); }
+  .plan-head { display: inline-flex; align-items: center; gap: 7px; padding: 2px 4px 2px 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+  .plan-head:hover { color: var(--text); }
+  .plan-head .lucide { width: 14px; height: 14px; }
+  .plan-title { font-weight: 600; color: var(--text); }
+  .plan-meta { font-size: 11.5px; color: var(--faint); }
+  .plan-badge { font-size: 10.5px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 6px; }
+  .plan-card:not(.is-open) .plan-steps { display: none; }
+  .plan-card:not(.is-open) .plan-chev { transform: rotate(-90deg); }
+  .plan-chev { width: 13px !important; height: 13px !important; color: var(--faint); transition: transform .18s ease; }
+  .plan-steps { margin: 4px 0 0; padding: 0 0 0 18px; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+  .plan-steps li { margin: 0 0 2px; padding-left: 2px; }
+  .plan-steps li::marker { color: var(--faint); font-size: 11.5px; }
+
+  /* ============ thought process disclosure ============ */
+  .thought { margin-top: 7px; width: min(640px, 100%); }
+  .thought-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 8px 4px 4px; margin-left: -4px; border-radius: 8px;
+    font-size: 12px; font-weight: 500; color: var(--muted);
+    transition: background .15s ease, color .15s ease;
+  }
+  .thought-btn:hover { background: var(--surface-2); color: var(--text); }
+  .thought-btn > .lucide:first-child { width: 14px; height: 14px; color: var(--faint); }
+  .thought-btn:hover > .lucide:first-child { color: var(--muted); }
+  .thought-chev { width: 13px !important; height: 13px !important; color: var(--faint); transition: transform .22s cubic-bezier(.2, .7, .3, 1); }
+  .thought.open .thought-chev { transform: rotate(90deg); }
+  .thought-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .24s cubic-bezier(.2, .7, .3, 1); }
+  .thought.open .thought-panel { grid-template-rows: 1fr; }
+  .thought-inner { overflow: hidden; min-height: 0; }
+  .thought-body {
+    margin: 4px 0 2px 3px; padding: 2px 0 2px 13px;
+    border-left: 2px solid var(--border);
+    max-width: 600px; font-size: 12.5px; line-height: 1.62; color: var(--muted);
+  }
+  .thought-sec { margin: 0 0 9px; }
+  .thought-sec:last-child { margin-bottom: 0; }
+  .thought-sec h4 { margin: 0 0 2px; font-size: 12px; font-weight: 650; color: var(--text); letter-spacing: -.005em; }
+  .thought-sec p { margin: 0; }
+  body.reduce-motion .thought-panel, body.reduce-motion .thought-chev { transition: none !important; }
+
+  /* ============ image attachments ============ */
+  .chip.chip-image { padding-left: 5px; }
+  .chip-thumb { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; display: block; border: 1px solid var(--border); background: var(--surface-2); }
+  .file-chip.file-image { padding: 3px 8px 3px 3px; gap: 7px; }
+  .file-chip img { width: 46px; height: 46px; border-radius: 7px; object-fit: cover; display: block; background: var(--surface-2); }
+  .file-chip .file-meta { display: flex; flex-direction: column; gap: 0; line-height: 1.3; max-width: 160px; }
+  .file-chip .file-meta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-chip .file-meta small { font-size: 10px; color: var(--faint); }
 
   .imgcard {
     position: relative; border: 1px solid var(--border); border-radius: 17px;
@@ -1284,7 +1496,7 @@
     padding: 12px; background: var(--bg); overflow: auto;
   }
   .ws-stage > * { grid-area: 1 / 1; }
-  #wsToggle[hidden], .ws-badge[hidden], .ws-preview-empty[hidden],
+  #navWorkspace[hidden], .ws-badge[hidden], .ws-preview-empty[hidden],
   .ws-frame-wrap[hidden] { display: none !important; }
   .ws-frame-wrap {
     width: 100%; height: 100%; min-height: 0;
@@ -1424,7 +1636,6 @@
   /* ============ motion polish ============ */
   .msg { animation: rise .25s cubic-bezier(.2, .7, .3, 1) both; }
   .sidebar { transition: width .25s cubic-bezier(.4, 0, .2, 1), opacity .2s ease; }
-  .model-menu.open { animation: pop .18s cubic-bezier(.2, .8, .3, 1); }
 
   .hero-out { animation: heroOut .18s ease forwards; }
   @keyframes heroOut { to { opacity: 0; transform: translateY(-6px); } }
@@ -1672,6 +1883,9 @@
       <button class="sb-item" id="navModels" data-tip="Models">
         <i data-lucide="layers"></i><span>Models</span>
       </button>
+      <button class="sb-item" id="navWorkspace" data-tip="Workspace" hidden>
+        <i data-lucide="panel-right"></i><span>Workspace</span>
+      </button>
       <button class="sb-item" id="navHelp" data-tip="Help">
         <i data-lucide="circle-help"></i><span>Help</span>
       </button>
@@ -1787,20 +2001,16 @@
         <textarea id="input" rows="1" placeholder="Ask anything" spellcheck="false" autofocus></textarea>
 
         <div class="composer-row">
-          <button class="icon-btn" id="attachBtn" title="Attach files" aria-label="Attach files">
+          <button class="icon-btn" id="attachBtn" title="Attach files or images" aria-label="Attach files or images">
             <i data-lucide="plus"></i>
           </button>
           <input type="file" id="fileInput" multiple hidden
-                 accept=".txt,.md,.markdown,.js,.mjs,.ts,.json,.py,.html,.css,.csv,.log,.yml,.yaml,.xml">
+                 accept=".txt,.md,.markdown,.js,.mjs,.ts,.json,.py,.html,.css,.csv,.log,.yml,.yaml,.xml,image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
 
           <div class="grow"></div>
 
-          <button class="think-btn" id="thinkBtn" type="button" aria-pressed="false" title="Think through harder problems with a reasoning model">
+          <button class="think-btn" id="thinkBtn" type="button" aria-pressed="false" title="Plan and check before answering">
             <i data-lucide="brain"></i><span>Think</span>
-          </button>
-
-          <button class="icon-btn" id="wsToggle" title="Workspace" aria-label="Toggle workspace" hidden>
-            <i data-lucide="panel-right"></i>
           </button>
 
           <button class="model-btn" id="modelBtn" aria-haspopup="listbox" aria-expanded="false">
@@ -1817,32 +2027,22 @@
           </button>
         </div>
 
-        <div class="model-menu" id="modelMenu" role="listbox" aria-label="Model">
-          <div class="menu-head">Models</div>
-
-          <button class="menu-item" data-model="Llama-3.2-1B-Instruct-q4f32_1-MLC" data-name="Omni 1B" role="option" aria-selected="false">
-            <div class="body">
-              <div class="t">Omni 1B <span class="tag">Fast</span></div>
-              <div class="s">Instant replies, lighter answers</div>
+        <div class="model-menu" id="modelMenu" role="dialog" aria-label="Model and reasoning effort">
+          <div class="mm-models" id="modelList" role="listbox" aria-label="Available models"></div>
+          <div class="mm-divider" role="separator"></div>
+          <div class="mm-effort" id="effortBox">
+            <div class="mm-effort-head">
+              <span class="mm-effort-label" id="effortLabel">Effort</span>
+              <span class="mm-effort-value" id="effortValue">Medium</span>
             </div>
-            <i data-lucide="check" class="check"></i>
-          </button>
-
-          <button class="menu-item" data-model="Llama-3.2-3B-Instruct-q4f16_1-MLC" data-name="Omni 3B" role="option" aria-selected="true">
-            <div class="body">
-              <div class="t">Omni 3B <span class="tag">Default</span></div>
-              <div class="s">The best balance</div>
+            <div class="effort-slider" id="effortSlider" role="slider" tabindex="0" aria-labelledby="effortLabel" aria-valuemin="0" aria-valuemax="4" aria-valuenow="1" aria-valuetext="Medium">
+              <div class="effort-track" id="effortTrack">
+                <div class="effort-fill" id="effortFill"></div>
+                <div class="effort-ticks" id="effortTicks"></div>
+                <div class="effort-thumb" id="effortThumb"></div>
+              </div>
             </div>
-            <i data-lucide="check" class="check"></i>
-          </button>
-
-          <button class="menu-item" data-model="Qwen2.5-7B-Instruct-q4f16_1-MLC" data-name="Omni 7B" role="option" aria-selected="false">
-            <div class="body">
-              <div class="t">Omni 7B <span class="tag">Deep</span></div>
-              <div class="s">Slower, noticeably smarter</div>
-            </div>
-            <i data-lucide="check" class="check"></i>
-          </button>
+          </div>
         </div>
       </div>
 
@@ -1935,7 +2135,7 @@
   </div>
 </div>
 
-<div class="drop-hint">Drop files to attach</div>
+<div class="drop-hint">Drop files or images to attach</div>
 <div class="toast" id="toast"></div>
 
 <div class="modal-bg" id="modalBg">
@@ -2008,6 +2208,7 @@
               <button class="sw" id="prefMotion" type="button" role="switch" aria-checked="false" aria-label="Reduce motion"></button>
             </div>
           </div>
+
         </section>
 
         <section class="pane" data-pane="models">
@@ -2038,7 +2239,7 @@
 
           <div class="set-sec">
             <h3>Local runtime</h3>
-            <p class="pane-desc" style="margin:0 0 4px">Connect Ollama running on this device to use local models. Models that support reasoning enable the Think toggle.</p>
+            <p class="pane-desc" style="margin:0 0 4px">Connect Ollama running on this device to use local models. Think works with every model: reasoning models think natively, and the others plan before they answer.</p>
             <div class="set-row">
               <div class="tx">
                 <span class="t">Ollama</span>
@@ -2048,6 +2249,30 @@
             </div>
             <div id="ollamaModels"></div>
             <p class="pane-note"><i data-lucide="terminal"></i><span>Start it with <code>OLLAMA_ORIGINS=* ollama serve</code> so this page can reach it.</span></p>
+          </div>
+
+          <div class="set-sec">
+            <h3>Roblox Studio</h3>
+            <p class="pane-desc" style="margin:0 0 4px">Studio access is permission-gated. Omni never reads or edits a place without an explicit connection and confirmation.</p>
+            <div class="set-row">
+              <div class="tx">
+                <span class="t">Connection</span>
+                <span class="d" id="studioStatus">Not connected — no MCP transport is available in this browser session.</span>
+              </div>
+              <button class="btn" id="studioConnect" type="button" disabled>Not available</button>
+            </div>
+            <div class="set-row">
+              <div class="tx">
+                <span class="t">Permissions</span>
+                <span class="d" id="studioPerms">None. Read, create, and edit all require a live connection.</span>
+              </div>
+              <div class="studio-perms">
+                <button class="btn" type="button" data-studio-perm="read" disabled>Read</button>
+                <button class="btn" type="button" data-studio-perm="create" disabled>Create</button>
+                <button class="btn" type="button" data-studio-perm="edit" disabled>Edit</button>
+              </div>
+            </div>
+            <p class="pane-note"><i data-lucide="shield-check"></i><span>If Studio is not connected, Omni says “Studio verification unavailable” instead of claiming it inspected or ran your place.</span></p>
           </div>
         </section>
 
@@ -2140,7 +2365,7 @@
           <div class="set-sec">
             <h3>Tips</h3>
             <div class="set-row">
-              <div class="tx"><span class="t">Attach a file</span><span class="d">Use the plus button or drop a text or code file anywhere.</span></div>
+              <div class="tx"><span class="t">Attach a file or image</span><span class="d">Use the plus button, drop, or paste. Text and code stay local; PNG, JPG, and WEBP images are sent only to a vision-capable model.</span></div>
             </div>
             <div class="set-row">
               <div class="tx"><span class="t">Dictate a message</span><span class="d">Tap the microphone and speak. Tap it again to stop.</span></div>
@@ -2237,7 +2462,20 @@
    ============================================================ */
 import {
   validateReply, diagnosticSummary, buildRepairPrompt, parseConstraints,
-  checkConstraints, buildConstraintRepairPrompt, CODE_RULES, robloxContextFor
+  checkConstraints, buildConstraintRepairPrompt, CODE_RULES, robloxContextFor,
+  EFFORT_PROFILES, EFFORT_ORDER, effortProfile, buildEffortInstruction,
+  researchPromptBlock, studioBridge, studioStatusText, studioPromptBlock,
+  buildRepairMessages, buildConstraintRepairMessages, buildContinuationMessages,
+  mergeContinuation, compareReports, finalValidationNote, stageSummary,
+  hasUnclosedFence, looksRoblox, scrolltideContextFor, detectTopicShift,
+  buildThinkingMessages, planContext, createActivityFeed, ACTIVITY_TYPES,
+  shouldPlanTask, buildPlanMessages, parsePlan, planExecutionBlock,
+  revisePlanFromDiagnostics, selectSkills, loadSkill, skillContextFor,
+  skillCatalogSummary, checkSkillFollow, searchProjectFiles,
+  parseSkillMarkdown, analyzeSkillCompatibility, importSkill, auditSkillText,
+  createSkillRegistry, SKILL_CATALOG, isSupportedImage, ollamaSupportsVision,
+  visionFallbackMessage, visionSystemNote, imageSkillHints, composeThoughtProcess,
+  summarizeTraceActivity
 } from './omni-codeintel.js';
 
 const $ = (id) => document.getElementById(id);
@@ -2274,7 +2512,8 @@ const state = {
   chatId: null,
   project: null,
   memory: null,
-  turn: 0
+  turn: 0,
+  contextFrom: 0
 };
 
 const prefs = (() => {
@@ -2382,15 +2621,35 @@ function persistSession() {
     id,
     title,
     updated: Date.now(),
-    messages: state.thread.map((m) => ({ role: m.role, text: m.text, prompt: m.prompt, files: m.files, note: m.note, card: m.card ? JSON.parse(JSON.stringify(m.card)) : null })),
+    messages: state.thread.map((m) => {
+      const out = { role: m.role, text: m.text, prompt: m.prompt, files: m.files, note: m.note, thought: m.thought || null, card: m.card ? JSON.parse(JSON.stringify(m.card)) : null };
+      if (Array.isArray(m.images) && m.images.length) out.images = m.images.map((im) => ({ name: im.name, mime: im.mime, dataUrl: im.dataUrl }));
+      return out;
+    }),
     project: state.project ? JSON.parse(JSON.stringify(state.project)) : null,
     memory: state.memory ? JSON.parse(JSON.stringify(state.memory)) : null
   };
   const i = sessions.findIndex((s) => s.id === id);
   if (i === -1) sessions.unshift(rec); else sessions[i] = rec;
   sessions.sort((a, b) => b.updated - a.updated);
-  try { localStorage.setItem(sessKey(), JSON.stringify(sessions.slice(0, 60))); } catch (e) {}
+  storeSessions(sessions.slice(0, 60));
   renderRecent();
+}
+
+function storeSessions(list) {
+  try { localStorage.setItem(sessKey(), JSON.stringify(list)); return true; } catch (e) {}
+  try {
+    const slim = list.map((s) => ({
+      ...s,
+      messages: (s.messages || []).map((m) => {
+        if (!Array.isArray(m.images) || !m.images.length) return m;
+        const keep = m.images.map((im) => ({ name: im.name, mime: im.mime, omitted: true }));
+        return { ...m, images: keep };
+      })
+    }));
+    localStorage.setItem(sessKey(), JSON.stringify(slim));
+    return true;
+  } catch (e2) { return false; }
 }
 
 function timeAgo(ts) {
@@ -2466,15 +2725,18 @@ function openSession(id) {
   state.turn++;
   state.chatId = id;
   state.thread = (s.messages || []).map((m) => ({ ...m }));
+  state.contextFrom = 0;
   state.memory = s.memory ? JSON.parse(JSON.stringify(s.memory)) : inferMemoryFromThread();
   chatEl.innerHTML = '';
   state.thread.forEach((m) => {
-    if (m.role === 'user') addUser(m.text, m.files);
+    if (m.role === 'user') addUser(m.text, m.files, m.images);
     else if (m.card) {
       const b = createAiBubble(undefined, m.note);
       finishRich(b, m.card, m.text || '', { instant: true });
+      if (m.thought) attachThought(b, m.thought);
     } else {
-      addAssistant(m.text, m.note);
+      const b = addAssistant(m.text, m.note);
+      if (m.thought) attachThought(b, m.thought);
     }
   });
   showChat();
@@ -2514,6 +2776,7 @@ function newChat() {
   state.turn++;
   state.thread = [];
   state.chatId = null;
+  state.contextFrom = 0;
   resetMemory();
   chatEl.innerHTML = '';
   showHero();
@@ -2532,6 +2795,29 @@ const isMobile = () => matchMedia('(max-width: 820px)').matches;
 function closeSidebarOnMobile() {
   if (isMobile()) document.body.classList.remove('sidebar-open');
 }
+
+/* Keep the shell matched to the visible viewport so the on-screen keyboard does
+   not push the chat out of view or leave a blank gap when it closes. */
+(function () {
+  const root = document.documentElement;
+  const vv = window.visualViewport;
+  const apply = () => {
+    const h = Math.round((vv && vv.height) || window.innerHeight || 0);
+    if (h > 120) root.style.setProperty('--app-h', h + 'px');
+  };
+  const onChange = () => {
+    const atBottom = typeof nearBottom === 'function' ? nearBottom() : true;
+    apply();
+    if (atBottom) requestAnimationFrame(() => { if (typeof scrollBottom === 'function') scrollBottom(); });
+  };
+  apply();
+  if (vv) {
+    vv.addEventListener('resize', onChange);
+    vv.addEventListener('scroll', apply, { passive: true });
+  }
+  window.addEventListener('resize', onChange);
+  window.addEventListener('orientationchange', () => setTimeout(onChange, 180));
+})();
 
 const acctMenu = $('acctMenu');
 let acctOpen = false;
@@ -2616,29 +2902,188 @@ input.addEventListener('keydown', (e) => {
 
 /* ---------- model switcher ---------- */
 let ollamaProbing = false;
+let ollamaVision = {};
+let effortGuardUntil = 0;
+
+function modelMenuIsOpen() {
+  return modelMenu.classList.contains('open');
+}
+function closeModelMenu(refocus) {
+  if (!modelMenuIsOpen()) return;
+  modelMenu.classList.remove('open');
+  modelBtn.setAttribute('aria-expanded', 'false');
+  if (refocus) { try { modelBtn.focus({ preventScroll: true }); } catch (e) {} }
+}
+function webllmModelNote(m) {
+  const n = String(m.name || '');
+  if (/1B/.test(n)) return 'Fast answers for light tasks · text only';
+  if (/7B/.test(n)) return 'Deeper reasoning for harder problems · text only';
+  return 'Balanced everyday model · text only';
+}
+function ollamaModelVision(name) {
+  if (ollamaVision[name] && typeof ollamaVision[name].vision === 'boolean') return ollamaVision[name].vision;
+  return ollamaSupportsVision(name);
+}
+function ollamaVisionModels() {
+  return ollamaModels.filter((n) => ollamaModelVision(n));
+}
+async function probeOllamaCapabilities(names) {
+  const targets = (Array.isArray(names) ? names : []).filter((n) => n && !ollamaVision[n]);
+  await Promise.all(targets.map(async (name) => {
+    let info = null;
+    const ask = async (body) => {
+      try {
+        const res = await fetch(OLLAMA_BASE + '/api/show', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch (e) { return null; }
+    };
+    info = await ask({ model: name });
+    if (!info) info = await ask({ name });
+    const caps = info && Array.isArray(info.capabilities) ? info.capabilities : null;
+    ollamaVision[name] = {
+      vision: ollamaSupportsVision(name, caps),
+      capabilities: caps || [],
+      probed: !!caps
+    };
+  }));
+}
+async function ensureOllamaVision(name) {
+  if (!name) return false;
+  if (!ollamaVision[name] || !ollamaVision[name].probed) {
+    await Promise.race([
+      probeOllamaCapabilities([name]),
+      new Promise((r) => setTimeout(r, 3500))
+    ]);
+  }
+  return ollamaModelVision(name);
+}
+
+function renderModelMenu() {
+  const list = $('modelList');
+  if (!list || typeof MODELS === 'undefined') return;
+  const active = document.activeElement;
+  const activeModel = active && active.closest && active.closest('.menu-item') ? active.closest('.menu-item').dataset.model : null;
+  list.innerHTML = '';
+  const entries = [];
+  MODELS.forEach((m) => {
+    entries.push({
+      id: m.id,
+      name: m.name,
+      note: webllmModelNote(m) + (cacheState[m.id] === 'error' ? ' · previous download failed, select to retry' : ''),
+      selected: state.runtime === 'webllm' && state.model === m.id
+    });
+  });
+  if (ollamaConnected) {
+    ollamaModels.forEach((name) => {
+      const vision = ollamaModelVision(name);
+      const caps = (ollamaVision[name] && ollamaVision[name].capabilities) || [];
+      const desc = vision
+        ? 'Ollama · local · understands images and text'
+        : 'Ollama · local · text only' + (supportsThinkName(name) ? ' · Think' : '');
+      entries.push({
+        id: 'ollama:' + name,
+        name,
+        note: desc + (caps.length ? ' · ' + caps.join(', ') : ''),
+        selected: state.runtime === 'ollama' && ollamaModelName() === name,
+        vision
+      });
+    });
+  }
+  entries.forEach((e) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'menu-item';
+    b.dataset.model = e.id;
+    b.dataset.name = e.name;
+    b.title = e.note + (e.selected ? ' · selected' : '');
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(e.selected));
+    b.setAttribute('aria-label', e.name + (e.vision ? ', vision capable' : ''));
+    const name = intelEl('span', 'mm-name', e.name);
+    const check = iconI('check');
+    check.className = 'check';
+    b.append(name, check);
+    list.append(b);
+  });
+  if (ollamaConnected && !ollamaModels.length) {
+    list.append(intelEl('div', 'mm-note', 'Ollama is connected but has no models installed. Run `ollama pull` in a terminal, then refresh.'));
+  }
+  paintIcons();
+  if (activeModel) {
+    const again = [...list.querySelectorAll('.menu-item')].find((x) => x.dataset.model === activeModel);
+    if (again) { try { again.focus({ preventScroll: true }); } catch (e) {} }
+  }
+}
+
 function openModelMenu() {
+  if (modelMenuIsOpen()) return;
+  renderModelMenu();
+  modelMenu.classList.add('open');
+  modelBtn.setAttribute('aria-expanded', 'true');
+  const selected = modelMenu.querySelector('.menu-item[aria-selected="true"]') || modelMenu.querySelector('.menu-item');
+  if (selected) setTimeout(() => { try { selected.focus({ preventScroll: true }); } catch (e) {} }, 40);
   if (!ollamaConnected && !ollamaProbing) {
     ollamaProbing = true;
     connectOllama(true).finally(() => { ollamaProbing = false; });
+  } else if (ollamaConnected && ollamaModels.length) {
+    probeOllamaCapabilities(ollamaModels).then(() => {
+      if (modelMenuIsOpen()) renderModelMenu();
+    });
   }
-  modelMenu.classList.add('open');
-  modelBtn.setAttribute('aria-expanded', 'true');
 }
 modelBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  if (modelMenu.classList.contains('open')) {
-    modelMenu.classList.remove('open');
-    modelBtn.setAttribute('aria-expanded', 'false');
-  } else {
-    openModelMenu();
-  }
+  if (modelMenuIsOpen()) closeModelMenu(false);
+  else openModelMenu();
 });
 document.addEventListener('click', () => {
-  modelMenu.classList.remove('open');
-  modelBtn.setAttribute('aria-expanded', 'false');
+  if (Date.now() < effortGuardUntil) return;
+  closeModelMenu(false);
   closeAcctMenu();
 });
 modelMenu.addEventListener('click', (e) => e.stopPropagation());
+$('modelList').addEventListener('click', (e) => {
+  const item = e.target.closest('.menu-item');
+  if (!item) return;
+  const same = item.dataset.model === state.model;
+  closeModelMenu(false);
+  if (same && (state.runtime === 'ollama' || engine)) return;
+  selectModel(item.dataset.model, item.dataset.name);
+});
+modelMenu.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    closeModelMenu(true);
+    return;
+  }
+  if (e.target.closest && e.target.closest('.effort-slider')) return;
+  const items = [...$('modelList').querySelectorAll('.menu-item')];
+  if (!items.length) return;
+  const idx = items.indexOf(document.activeElement);
+  let next = -1;
+  if (e.key === 'ArrowDown') next = idx < 0 ? 0 : (idx + 1) % items.length;
+  else if (e.key === 'ArrowUp') next = idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length;
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = items.length - 1;
+  if (next >= 0) {
+    e.preventDefault();
+    try { items[next].focus({ preventScroll: true }); } catch (err) {}
+  }
+});
+(() => {
+  const slider = $('effortSlider');
+  if (!slider) return;
+  slider.addEventListener('pointerdown', () => { effortGuardUntil = Infinity; }, true);
+  const end = () => {
+    if (effortGuardUntil === Infinity) effortGuardUntil = Date.now() + 350;
+  };
+  window.addEventListener('pointerup', end, true);
+  window.addEventListener('pointercancel', end, true);
+})();
 
 function selectModel(id, name) {
   const isOllama = String(id).startsWith('ollama:');
@@ -2650,27 +3095,21 @@ function selectModel(id, name) {
   syncModelRows();
   try { localStorage.setItem('omni_model', JSON.stringify({ id, name })); } catch (e) {}
   try { localStorage.setItem('omni_runtime', state.runtime); } catch (e) {}
-  modelMenu.querySelectorAll('.menu-item').forEach((b) =>
-    b.setAttribute('aria-selected', String(b.dataset.model === id)));
-  modelMenu.classList.remove('open');
-  modelBtn.setAttribute('aria-expanded', 'false');
+  renderModelMenu();
+  closeModelMenu(false);
   if (engine) { try { engine.unload(); } catch (e) {} engine = null; loadedId = null; }
+  if (state.runtime === 'ollama' && id.startsWith('ollama:')) {
+    const mn = String(id).slice(7);
+    if (!ollamaVision[mn]) ensureOllamaVision(mn).then(() => { if (modelMenuIsOpen()) renderModelMenu(); });
+  }
   if (typeof syncThink === 'function') syncThink();
   if (typeof renderOllama === 'function') renderOllama();
 }
 
-modelMenu.querySelectorAll('.menu-item').forEach((item) => {
-  item.addEventListener('click', () => {
-    if (item.dataset.model === state.model && engine) {
-      modelMenu.classList.remove('open');
-      return;
-    }
-    selectModel(item.dataset.model, item.dataset.name);
-  });
-});
-
 /* ---------- files ---------- */
 const MAX_FILE = 512 * 1024;
+const MAX_IMAGE = 5 * 1024 * 1024;
+const MAX_IMAGE_DIM = 1600;
 const TEXTY = /\.(txt|md|markdown|js|mjs|cjs|ts|tsx|jsx|json|py|rb|go|rs|java|c|h|cpp|cs|php|sh|bash|zsh|html|htm|css|scss|less|csv|tsv|log|yml|yaml|xml|sql|toml|ini|env|conf|gitignore)$/i;
 
 function isTextFile(f) {
@@ -2679,39 +3118,133 @@ function isTextFile(f) {
   return TEXTY.test(f.name);
 }
 
+function imageMimeOf(f) {
+  const t = String((f && f.type) || '').toLowerCase();
+  if (/^image\/(?:png|jpe?g|webp)$/.test(t)) return t === 'image/jpg' ? 'image/jpeg' : t;
+  const n = String((f && f.name) || '').toLowerCase();
+  if (/\.png$/.test(n)) return 'image/png';
+  if (/\.jpe?g$/.test(n)) return 'image/jpeg';
+  if (/\.webp$/.test(n)) return 'image/webp';
+  return '';
+}
+
+function readAsText(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => reject(new Error('read failed'));
+    r.readAsText(file);
+  });
+}
+
+function readAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => reject(new Error('read failed'));
+    r.readAsDataURL(file);
+  });
+}
+
+function loadImageEl(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('decode failed'));
+    img.src = src;
+  });
+}
+
+async function prepareImageFile(file) {
+  const mime = imageMimeOf(file);
+  if (!mime) throw new Error('unsupported');
+  let dataUrl = await readAsDataURL(file);
+  let outMime = mime;
+  try {
+    const img = await loadImageEl(dataUrl);
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    const big = Math.max(w, h) > MAX_IMAGE_DIM;
+    if (big || file.size > 1.6 * 1024 * 1024) {
+      const scale = big ? MAX_IMAGE_DIM / Math.max(w, h) : 1;
+      const cw = Math.max(1, Math.round(w * scale));
+      const ch = Math.max(1, Math.round(h * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext && canvas.getContext('2d');
+      if (ctx && cw && ch) {
+        ctx.drawImage(img, 0, 0, cw, ch);
+        const type = mime === 'image/png' ? 'image/png' : 'image/jpeg';
+        const next = canvas.toDataURL(type, mime === 'image/png' ? undefined : 0.9);
+        if (next && next.length > 40 && next.length < dataUrl.length) {
+          dataUrl = next;
+          outMime = type;
+        }
+      }
+    }
+  } catch (e) { /* keep the original image if the browser cannot decode it in a canvas */ }
+  const comma = dataUrl.indexOf(',');
+  const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
+  if (!base64) throw new Error('empty image');
+  const ext = outMime === 'image/png' ? 'png' : outMime === 'image/webp' ? 'webp' : 'jpg';
+  return {
+    kind: 'image',
+    name: file.name || ('pasted-image.' + ext),
+    size: file.size || 0,
+    mime: outMime,
+    dataUrl,
+    base64
+  };
+}
+
 $('attachBtn').addEventListener('click', () => $('fileInput').click());
 $('fileInput').addEventListener('change', (e) => {
   handleFiles([...e.target.files]);
   e.target.value = '';
 });
 
-function handleFiles(list) {
+async function handleFiles(list) {
+  const files = Array.from(list || []);
+  if (!files.length) return;
   const room = 5 - state.files.length;
   if (room <= 0) { toast('Up to 5 files at a time'); return; }
 
-  let added = 0;
-  let skipped = 0;
-
-  for (const f of list.slice(0, room)) {
-    if (!isTextFile(f)) { skipped++; continue; }
+  let used = 0;
+  let skippedImage = 0;
+  let skippedType = 0;
+  for (const f of files) {
+    if (!f) continue;
+    if (used >= room) { toast('Up to 5 files at a time'); break; }
+    const looksImage = /^image\//i.test(f.type || '') || isSupportedImage(f);
+    if (looksImage && !imageMimeOf(f)) { skippedImage++; continue; }
+    if (looksImage) {
+      if (f.size > MAX_IMAGE) { toast(f.name + ' is too large — 5 MB max for images'); continue; }
+      used++;
+      try {
+        const img = await prepareImageFile(f);
+        state.files.push(img);
+        renderChips();
+        syncSend();
+      } catch (e) {
+        toast('Could not read ' + (f.name || 'image'), 'err');
+      }
+      continue;
+    }
+    if (!isTextFile(f)) { skippedType++; continue; }
     if (f.size > MAX_FILE) { toast(f.name + ' is too large — 512 KB max'); continue; }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      state.files.push({
-        name: f.name,
-        size: f.size,
-        text: String(reader.result).slice(0, 20000)
-      });
+    used++;
+    try {
+      const text = await readAsText(f);
+      state.files.push({ name: f.name, size: f.size, text: String(text).slice(0, 20000) });
       renderChips();
       syncSend();
-    };
-    reader.onerror = () => toast('Could not read ' + f.name);
-    reader.readAsText(f);
-    added++;
+    } catch (e) {
+      toast('Could not read ' + f.name, 'err');
+    }
   }
-
-  if (skipped) toast('Omni reads text files only (code, .txt, .md, .csv, .json)');
+  if (skippedImage) toast('Images must be PNG, JPG, or WEBP', 'err');
+  else if (skippedType) toast('Omni reads text/code files (512 KB max) and PNG/JPG/WEBP images');
 }
 
 function renderChips() {
@@ -2719,17 +3252,43 @@ function renderChips() {
   chipsEl.hidden = state.files.length === 0;
   state.files.forEach((f, i) => {
     const chip = document.createElement('div');
-    chip.className = 'chip';
-    chip.innerHTML = '<i data-lucide="file-text"></i><span>' + escapeHtml(f.name) + '</span>';
+    if (f.kind === 'image') {
+      chip.className = 'chip chip-image';
+      const img = document.createElement('img');
+      img.className = 'chip-thumb';
+      img.alt = f.name || 'Attached image';
+      img.src = f.dataUrl;
+      const span = document.createElement('span');
+      span.textContent = f.name;
+      chip.append(img, span);
+    } else {
+      chip.className = 'chip';
+      chip.innerHTML = '<i data-lucide="file-text"></i><span></span>';
+      chip.querySelector('span').textContent = f.name;
+    }
     const x = document.createElement('button');
     x.innerHTML = '<i data-lucide="x"></i>';
     x.title = 'Remove';
+    x.setAttribute('aria-label', 'Remove ' + (f.name || 'attachment'));
     x.onclick = () => { state.files.splice(i, 1); renderChips(); syncSend(); };
     chip.append(x);
     chipsEl.append(chip);
   });
   paintIcons();
 }
+
+window.addEventListener('paste', (e) => {
+  const dt = e.clipboardData;
+  if (!dt) return;
+  let files = dt.files && dt.files.length ? [...dt.files] : [];
+  if (!files.length && dt.items) {
+    files = [...dt.items].filter((it) => it.kind === 'file').map((it) => it.getAsFile()).filter(Boolean);
+  }
+  const images = files.filter((f) => /^image\//i.test(f.type || '') || isSupportedImage(f));
+  if (!images.length) return;
+  e.preventDefault();
+  handleFiles(images);
+});
 
 /* drag and drop */
 let dragDepth = 0;
@@ -2876,7 +3435,7 @@ function streamRender(bubble, text, showCursor) {
 }
 
 /* ---------- messages ---------- */
-function addUser(text, files) {
+function addUser(text, files, images) {
   const row = document.createElement('div');
   row.className = 'msg user';
 
@@ -2884,10 +3443,29 @@ function addUser(text, files) {
   b.className = 'bubble';
   b.textContent = text || '';
 
-  if (files && files.length) {
+  const imgs = Array.isArray(images) ? images.filter((im) => im && im.dataUrl) : [];
+  const imgNames = new Set(imgs.map((im) => im.name));
+  const other = (Array.isArray(files) ? files : []).filter((name) => !imgNames.has(name));
+  if (imgs.length || other.length) {
     const box = document.createElement('div');
     box.className = 'files';
-    files.forEach((name) => {
+    imgs.forEach((im) => {
+      const chip = document.createElement('span');
+      chip.className = 'file-chip file-image';
+      const img = document.createElement('img');
+      img.src = im.dataUrl;
+      img.alt = im.name || 'Attached image';
+      const meta = document.createElement('span');
+      meta.className = 'file-meta';
+      const nb = document.createElement('b');
+      nb.textContent = im.name || 'Image';
+      const sm = document.createElement('small');
+      sm.textContent = 'Image';
+      meta.append(nb, sm);
+      chip.append(img, meta);
+      box.append(chip);
+    });
+    other.forEach((name) => {
       const chip = document.createElement('span');
       chip.className = 'file-chip';
       chip.innerHTML = '<i data-lucide="file-text"></i>';
@@ -2985,7 +3563,7 @@ function finishAi(bubble, text, note) {
     if (idx === -1) return;
     state.thread = state.thread.slice(0, idx + 1);
     bubble.closest('.msg').remove();
-    run(state.thread[idx].prompt || state.thread[idx].text);
+    run(state.thread[idx].prompt || state.thread[idx].text, state.thread[idx].images || []);
   };
 
   (col || bubble).append(tools);
@@ -3246,11 +3824,94 @@ const OLLAMA_BASE = (() => {
 })();
 const HOME_KEY = 'omni_home_v1';
 const THINK_KEY = 'omni_think';
+const EFFORT_KEY = 'omni_effort';
 const WX_CACHE_KEY = 'omni_wx_cache_v1';
 
 state.runtime = 'webllm';
 state.think = (() => { try { return localStorage.getItem(THINK_KEY) === '1'; } catch (e) { return false; } })();
+state.effort = (() => {
+  try {
+    const v = localStorage.getItem(EFFORT_KEY);
+    return EFFORT_PROFILES[v] ? v : 'medium';
+  } catch (e) { return 'medium'; }
+})();
 state.abortCtrl = null;
+
+function currentEffort() {
+  return effortProfile(state.effort);
+}
+function syncEffort() {
+  const profile = currentEffort();
+  const idx = Math.max(0, EFFORT_ORDER.indexOf(profile.id));
+  const p = idx / (EFFORT_ORDER.length - 1);
+  const menuLabel = profile.id === 'max' ? 'Max' : profile.label;
+  const slider = $('effortSlider');
+  if (slider) {
+    slider.style.setProperty('--p', String(p));
+    slider.setAttribute('aria-valuenow', String(idx));
+    slider.setAttribute('aria-valuetext', menuLabel + ' — ' + profile.description);
+    slider.dataset.index = String(idx);
+  }
+  const value = $('effortValue');
+  if (value) value.textContent = menuLabel;
+  const ticks = $('effortTicks');
+  if (ticks) {
+    if (ticks.children.length !== EFFORT_ORDER.length) {
+      ticks.innerHTML = '';
+      EFFORT_ORDER.forEach((id, i) => {
+        const t = document.createElement('span');
+        t.className = 'effort-tick';
+        t.style.left = 'calc(20px + ' + (i / (EFFORT_ORDER.length - 1)) + ' * (100% - 40px))';
+        t.dataset.tick = String(i);
+        ticks.appendChild(t);
+      });
+    }
+    [...ticks.children].forEach((t, i) => t.classList.toggle('on', i <= idx));
+  }
+  const note = $('effortNote');
+  const span = note && note.querySelector('span');
+  if (span) {
+    span.textContent = profile.description.replace(/\.$/, '') + ' · ' + profile.maxTokens + ' token budget · ' +
+      profile.repairAttempts + ' repair pass' + (profile.repairAttempts === 1 ? '' : 'es') + '.';
+  }
+}
+function setEffort(id) {
+  if (!EFFORT_PROFILES[id]) return;
+  state.effort = id;
+  try { localStorage.setItem(EFFORT_KEY, id); } catch (e) {}
+  syncEffort();
+}
+function effortFromClientX(clientX) {
+  const track = $('effortTrack');
+  if (!track) return;
+  const rect = track.getBoundingClientRect();
+  const usable = Math.max(1, rect.width - 40);
+  const p = Math.min(1, Math.max(0, (clientX - rect.left - 20) / usable));
+  const idx = Math.round(p * (EFFORT_ORDER.length - 1));
+  setEffort(EFFORT_ORDER[idx]);
+}
+function syncStudio() {
+  const status = studioBridge.status();
+  const line = $('studioStatus');
+  if (line) line.textContent = studioStatusText();
+  const perms = $('studioPerms');
+  if (perms) {
+    perms.textContent = status.permissions.length
+      ? 'Granted: ' + status.permissions.join(', ') + '.'
+      : 'None. Read, create, and edit all require a live connection.';
+  }
+  const btn = $('studioConnect');
+  if (btn) {
+    btn.disabled = !status.connected;
+    btn.textContent = status.connected ? 'Disconnect' : 'Not available';
+  }
+  document.querySelectorAll('[data-studio-perm]').forEach((b) => {
+    b.disabled = !status.connected;
+    b.title = status.connected ? 'Grant ' + b.dataset.studioPerm + ' access' : 'Connect Roblox Studio first';
+  });
+}
+window.OmniStudio = studioBridge;
+
 
 let ollamaModels = [];
 let ollamaConnected = false;
@@ -3287,13 +3948,510 @@ function endIntelTurn() {
   composer.classList.remove('busy');
   setSendMode('send');
   syncSend();
-  input.focus();
+  if (!isMobile()) input.focus();
 }
 function busyStatus(bubble, text) {
   bubble.innerHTML = '';
   const s = intelEl('div', 'think-status');
-  s.append(intelEl('span', 'mini-spin'), intelEl('span', '', text));
+  s.append(intelEl('span', 'mini-spin'), intelEl('span', 'thinking-text', text));
   bubble.append(s);
+}
+
+/* ---------- live activity feed + plan card ---------- */
+function nextPaint() {
+  return new Promise((resolve) => {
+    let done = false;
+    const fin = () => { if (done) return; done = true; resolve(); };
+    try { requestAnimationFrame(fin); } catch (e) {}
+    setTimeout(fin, 60);
+  });
+}
+
+function nullActivity() {
+  return {
+    visible: false,
+    feed: null,
+    add() { return null; },
+    start() { return null; },
+    finish() { return null; },
+    fail() { return null; },
+    failRunning() {},
+    done() {}
+  };
+}
+
+function mountActivity(bubble) {
+  const col = bubble.parentElement;
+  const host = document.createElement('div');
+  host.className = 'activity is-open';
+  host.hidden = true;
+  col.insertBefore(host, bubble);
+  let expanded = true;
+  let finished = false;
+
+  const feed = createActivityFeed({ onChange: () => render() });
+
+  host.addEventListener('click', (e) => {
+    if (!e.target.closest('.activity-head')) return;
+    expanded = !expanded;
+    host.classList.toggle('is-open', expanded);
+    const head = host.querySelector('.activity-head');
+    if (head) head.setAttribute('aria-expanded', String(expanded));
+  });
+
+  function render() {
+    const items = feed.list();
+    const counts = feed.counts();
+    if (!items.length && !finished) { host.hidden = true; return; }
+    host.hidden = false;
+    const summary = feed.summary();
+    let open, title, meta, icon, cls;
+    if (finished) {
+      const secs = (summary.durationMs / 1000).toFixed(1);
+      open = expanded;
+      title = summary.label;
+      meta = (counts.total === 1 ? '1 step' : counts.total + ' steps') + ' · ' + secs + 's';
+      icon = summary.failed ? 'circle-x' : 'circle-check';
+      cls = ' is-done' + (summary.failed ? ' has-fail' : '');
+    } else {
+      const running = items.find((x) => x.status === 'running');
+      open = true;
+      expanded = true;
+      title = running ? running.label : 'Working';
+      meta = counts.total ? (counts.total === 1 ? '1 activity' : counts.total + ' activities') : '';
+      icon = 'activity';
+      cls = '';
+    }
+    host.className = 'activity' + cls + (open ? ' is-open' : '');
+    host.innerHTML =
+      '<button class="activity-head" type="button" aria-expanded="' + String(open) + '">' +
+        '<i data-lucide="' + icon + '"></i>' +
+        '<span class="activity-title"></span>' +
+        '<span class="activity-meta"></span>' +
+        '<i data-lucide="chevron-down" class="activity-chev"></i>' +
+      '</button>' +
+      '<ol class="activity-list"></ol>';
+    host.querySelector('.activity-title').textContent = title;
+    host.querySelector('.activity-meta').textContent = meta;
+    const list = host.querySelector('.activity-list');
+    items.forEach((it) => {
+      const li = document.createElement('li');
+      li.className = 'act';
+      li.dataset.status = it.status;
+      li.dataset.kind = it.kind;
+      const ic = document.createElement('span');
+      ic.className = 'act-icon';
+      const i = document.createElement('i');
+      i.setAttribute('data-lucide', it.icon);
+      ic.append(i);
+      const body = document.createElement('span');
+      body.className = 'act-body';
+      const label = document.createElement('span');
+      label.className = 'act-label';
+      label.textContent = it.label;
+      body.append(label);
+      if (it.detail) {
+        const d = document.createElement('span');
+        d.className = 'act-detail';
+        d.textContent = it.detail;
+        body.append(d);
+      }
+      if (it.repeat > 1) {
+        const r = document.createElement('span');
+        r.className = 'act-repeat';
+        r.textContent = '×' + it.repeat;
+        body.append(r);
+      }
+      li.append(ic, body);
+      list.append(li);
+    });
+    paintIcons();
+  }
+
+  return {
+    visible: true,
+    feed,
+    add(kind, detail, status) { return feed.add(kind, detail, status); },
+    start(kind, detail) { return feed.start(kind, detail); },
+    finish(id, detail, status) { return feed.finish(id, detail, status); },
+    fail(id, detail) { return feed.fail(id, detail); },
+    failRunning(detail) {
+      feed.list().filter((x) => x.status === 'running').forEach((x) => feed.finish(x.id, detail, 'failed'));
+    },
+    done() {
+      if (finished) return;
+      finished = true;
+      expanded = false;
+      feed.complete();
+      render();
+    }
+  };
+}
+
+function activityHook(activity) {
+  return (kind, detail, status) => {
+    if (!activity || !activity.visible) return null;
+    if (status === 'start') return activity.start(kind, detail);
+    const running = activity.feed.list().find((x) => x.kind === kind && x.status === 'running');
+    if (running) return activity.finish(running.id, detail, status || 'done');
+    return activity.add(kind, detail, status || 'done');
+  };
+}
+
+function renderPlanCard(card, plan, revised) {
+  const steps = Array.isArray(plan.steps) ? plan.steps : parsePlan(plan.text || '').steps;
+  const list = card.querySelector('.plan-steps');
+  list.innerHTML = '';
+  steps.forEach((s) => {
+    const li = document.createElement('li');
+    li.textContent = s;
+    list.append(li);
+  });
+  card.querySelector('.plan-meta').textContent = steps.length + (steps.length === 1 ? ' step' : ' steps');
+  const badge = card.querySelector('.plan-badge');
+  if (badge) badge.hidden = !revised;
+  paintIcons();
+}
+
+function mountPlan(bubble, plan, revised) {
+  const col = bubble.parentElement;
+  let card = col.querySelector('.plan-card');
+  if (!card) {
+    card = document.createElement('div');
+    card.className = 'plan-card is-open';
+    card.innerHTML =
+      '<button class="plan-head" type="button" aria-expanded="true">' +
+        '<i data-lucide="list-checks"></i><span class="plan-title">Plan</span>' +
+        '<span class="plan-meta"></span><span class="plan-badge" hidden>revised</span>' +
+        '<i data-lucide="chevron-down" class="plan-chev"></i>' +
+      '</button>' +
+      '<ol class="plan-steps"></ol>';
+    col.insertBefore(card, bubble);
+    card.addEventListener('click', (e) => {
+      if (!e.target.closest('.plan-head')) return;
+      const open = !card.classList.contains('is-open');
+      card.classList.toggle('is-open', open);
+      card.querySelector('.plan-head').setAttribute('aria-expanded', String(open));
+    });
+  }
+  renderPlanCard(card, plan, !!revised);
+  return card;
+}
+
+async function discoverSkillsForTurn(prompt, activity, profile, imagesCount) {
+  const limit = profile.id === 'low' ? 2 : profile.id === 'max' ? 5 : 4;
+  const result = selectSkills(prompt, { limit, images: imagesCount || 0 });
+  if (!result.selected.length) return { ...result, context: '' };
+  if (activity && activity.visible) {
+    activity.add('detectSkills', result.candidates.length + (result.candidates.length === 1 ? ' match' : ' matches'));
+    await nextPaint();
+    activity.add('searchSkills', result.catalogSize + ' skills available');
+    await nextPaint();
+    for (const s of result.selected) {
+      const verdict = s.compatibility ? s.compatibility.verdict : 'ready';
+      activity.add('loadSkill', s.name + ' · ' + verdict);
+      await nextPaint();
+    }
+    activity.add('applySkill', result.selected.map((s) => s.name).join(' · '));
+  }
+  const budget = profile.id === 'low' ? 900 : profile.id === 'medium' ? 1400 : profile.id === 'high' ? 1800 : profile.id === 'extra' ? 2100 : 2400;
+  return { ...result, context: skillContextFor(result.selected, { budget }) };
+}
+
+async function beginAgentTurn(bubble, prompt, profile, completeFn, signal, imagesCount) {
+  const decision = shouldPlanTask(prompt, { project: state.project });
+  const skillPeek = selectSkills(prompt, { limit: 1, images: imagesCount || 0 });
+  const visible = decision.plan || skillPeek.selected.length > 0 || !!state.project;
+  const activity = visible ? mountActivity(bubble) : nullActivity();
+  if (visible) activity.add('process', state.label);
+  const skills = await discoverSkillsForTurn(prompt, activity, profile, imagesCount);
+  let plan = null;
+  if (decision.plan) {
+    const pid = activity.start('plan');
+    if (visible) await nextPaint();
+    const planProfile = Object.assign({}, profile, {
+      maxTokens: Math.max(360, Math.min(850, Math.round(profile.maxTokens * 0.3))),
+      temperature: 0.2
+    });
+    try {
+      const raw = await completeFn(buildPlanMessages(prompt, { skills: skills.selected, project: state.project }), planProfile, signal);
+      const parsed = parsePlan(raw);
+      if (parsed.steps.length) {
+        plan = parsed;
+        activity.finish(pid, parsed.steps.length + ' steps');
+        if (visible) mountPlan(bubble, parsed, false);
+      } else {
+        activity.fail(pid, 'No usable plan returned');
+      }
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || state.aborted)) throw e;
+      activity.fail(pid, 'Planner unavailable');
+    }
+  }
+  return { activity, skills, decision, plan };
+}
+
+function revisePlanAfterValidation(bubble, agent, activity) {
+  const telemetry = state.lastCodeRun;
+  const fin = telemetry && telemetry.final;
+  if (!fin || !fin.errors || !agent.plan) return;
+  const diags = (fin.diagnostics || []).filter((d) => d.severity === 'error');
+  const revised = revisePlanFromDiagnostics(agent.plan.text, diags);
+  if (!revised.revised) return;
+  agent.plan = revised;
+  const card = mountPlan(bubble, revised, true);
+  if (card) renderPlanCard(card, revised, true);
+  if (activity && activity.visible) activity.add('plan', 'Revised after static check', 'done');
+}
+
+function recordSkillChecks(agent, reply, activity) {
+  if (!agent || !agent.skills || !agent.skills.selected.length || !reply) return;
+  const checks = agent.skills.selected.map((s) => checkSkillFollow(s.id, reply));
+  if (state.lastCodeRun) state.lastCodeRun.skillChecks = checks;
+  const checked = checks.filter((c) => c.checked);
+  if (checked.length && hasCodeFence(reply) && activity && activity.visible) {
+    activity.add('review', 'Skill signals ' + checked.filter((c) => c.pass).length + '/' + checked.length, 'done');
+  }
+}
+
+function wsRenderAndCheck() {
+  return new Promise((resolve) => {
+    const doc = wsBuildDoc();
+    if (!doc) { resolve(null); return; }
+    let settled = false;
+    const onload = () => setTimeout(() => done('load'), 650);
+    const done = (why) => {
+      if (settled) return;
+      settled = true;
+      wsFrame.removeEventListener('load', onload);
+      resolve({ why, logs: wsLogs.slice() });
+    };
+    wsFrame.addEventListener('load', onload);
+    wsRenderPreview();
+    setTimeout(() => done('timeout'), 3000);
+  });
+}
+
+async function runProjectCheck(activity) {
+  const p = state.project;
+  if (!p) return { ran: false };
+  const hasHtml = Object.keys(p.files).some((f) => /\.html?$/i.test(f));
+  if (!hasHtml) return { ran: false, noEntry: true };
+  const visible = activity && activity.visible;
+  const item = visible ? activity.add('tests', 'Loading the preview', 'running') : null;
+  const res = await wsRenderAndCheck();
+  if (!res) {
+    if (item) activity.finish(item, 'Preview unavailable', 'failed');
+    return { ran: true, ok: false, errors: 0, warnings: 0, unavailable: true };
+  }
+  const errors = res.logs.filter((l) => l.level === 'error').length;
+  const warns = res.logs.filter((l) => l.level === 'warn').length;
+  const timedOut = res.why === 'timeout';
+  if (item) {
+    if (timedOut) activity.finish(item, 'Preview did not finish loading', 'failed');
+    else if (errors) activity.finish(item, errors + ' console error' + (errors === 1 ? '' : 's'), 'failed');
+    else activity.finish(item, 'Preview loaded' + (warns ? ' · ' + warns + ' warning' + (warns === 1 ? '' : 's') : ''), 'done');
+  }
+  return { ran: true, ok: !timedOut && errors === 0, errors, warnings: warns, timedOut };
+}
+
+/* ---------- thought process + turn trace ---------- */
+function normalizeThought(t) {
+  if (!t) return null;
+  if (t.available === false) return null;
+  const sections = Array.isArray(t.sections) ? t.sections.filter((s) => s && s.title && String(s.body || '').trim()) : [];
+  if (!sections.length) return null;
+  return { sections, text: String(t.text || ''), available: true };
+}
+
+function attachThought(bubble, thought) {
+  const col = bubble && bubble.parentElement;
+  const clean = normalizeThought(thought);
+  if (!col || !clean) return null;
+  col.querySelectorAll(':scope > .thought').forEach((n) => n.remove());
+  const wrap = document.createElement('div');
+  wrap.className = 'thought';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'thought-btn';
+  btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML = '<i data-lucide="sparkles"></i><span>Thought Process</span><i data-lucide="chevron-right" class="thought-chev"></i>';
+  const panel = document.createElement('div');
+  panel.className = 'thought-panel';
+  const inner = document.createElement('div');
+  inner.className = 'thought-inner';
+  const body = document.createElement('div');
+  body.className = 'thought-body';
+  clean.sections.forEach((sec) => {
+    const div = document.createElement('div');
+    div.className = 'thought-sec';
+    const h = document.createElement('h4');
+    h.textContent = sec.title;
+    const p = document.createElement('p');
+    p.textContent = sec.body;
+    div.append(h, p);
+    body.append(div);
+  });
+  inner.append(body);
+  panel.append(inner);
+  wrap.append(btn, panel);
+  btn.addEventListener('click', () => {
+    const open = !wrap.classList.contains('open');
+    wrap.classList.toggle('open', open);
+    btn.setAttribute('aria-expanded', String(open));
+  });
+  col.append(wrap);
+  paintIcons();
+  return wrap;
+}
+
+function quickThought(prompt, reason, verification) {
+  try {
+    return normalizeThought(composeThoughtProcess({ kind: 'quick', prompt, quickReason: reason, verification }));
+  } catch (e) { return null; }
+}
+
+function errorThought(prompt, error, retry) {
+  try {
+    return normalizeThought(composeThoughtProcess({ kind: 'error', prompt, error, retry }));
+  } catch (e) { return null; }
+}
+
+function cardThoughtFor(card, text) {
+  const type = card && card.type;
+  let reason;
+  if (type === 'weather') reason = 'Parsed the weather question, looked up the place, fetched live forecast data and alerts over the network, then rendered the weather card with the result.';
+  else if (type === 'location') reason = 'Asked the browser for your position, resolved it to a place name, and compared it with your saved home city.';
+  else if (type === 'image') reason = 'Searched Openverse for openly licensed photos, ranked the results against your description, and checked that the chosen image loads before showing it.';
+  else if (type === 'notice') reason = text
+    ? 'Handled this with a built-in notice card and suggested next actions instead of calling a language model.'
+    : 'Rendered a built-in notice card to ask for the missing detail or explain what happened.';
+  else reason = 'Handled this with one of Omni’s built-in card flows instead of calling a language model.';
+  return quickThought(state.lastPrompt || '', reason);
+}
+
+function imagesToBase64(list) {
+  return (Array.isArray(list) ? list : []).map((im) => {
+    if (!im) return '';
+    if (im.base64) return String(im.base64);
+    const u = String(im.dataUrl || '');
+    const i = u.indexOf(',');
+    return i >= 0 ? u.slice(i + 1) : '';
+  }).filter(Boolean);
+}
+
+function priorImageCount() {
+  let total = 0;
+  let current = 0;
+  state.thread.forEach((m, i) => {
+    if (!m || m.role !== 'user' || !Array.isArray(m.images)) return;
+    total += m.images.length;
+    if (i === state.thread.length - 1) current = m.images.length;
+  });
+  return Math.max(0, total - current);
+}
+
+function traceFromTurn(agent, extra) {
+  const ex = extra || {};
+  const telemetry = state.lastCodeRun;
+  const fin = telemetry && telemetry.final;
+  const checks = fin ? {
+    stages: telemetry.stagesEnabled || fin.stages || [],
+    errors: fin.errors,
+    warnings: fin.warnings,
+    attempts: telemetry.attempts || [],
+    completions: telemetry.completions || 0,
+    remaining: (fin.diagnostics || []).filter((d) => d.severity === 'error').map((d) => d.message),
+    staticOnly: true
+  } : null;
+  const act = agent && agent.activity && agent.activity.feed ? agent.activity.feed.list() : [];
+  const filesRead = [...new Set(act.filter((x) => x.kind === 'readFile' && x.detail).map((x) => x.detail))];
+  const skills = agent && agent.skills && Array.isArray(agent.skills.selected)
+    ? agent.skills.selected.map((sk) => {
+        const c = sk.compatibility || {};
+        const adapted = c.adapted || [];
+        const unsupported = c.unsupported || [];
+        return {
+          name: sk.name,
+          verdict: c.verdict || 'ready',
+          adaptation: adapted.length ? 'Omni adapted ' + adapted.map((t) => t.tool).join(', ') + ' to its own Workspace tools instead of the external tools named in the skill.' : '',
+          unsupported: unsupported.map((t) => t.tool)
+        };
+      })
+    : [];
+  const unsupported = ex.unsupported ? ex.unsupported.slice() : [];
+  skills.forEach((sk) => (sk.unsupported || []).forEach((u) => { if (u && !unsupported.includes(u)) unsupported.push(u); }));
+  const preview = ex.preview || null;
+  return {
+    kind: ex.vision ? 'vision' : (ex.kind || 'chat'),
+    prompt: ex.prompt || '',
+    model: state.label,
+    plan: agent && agent.plan && Array.isArray(agent.plan.steps) ? agent.plan.steps : [],
+    planRevised: !!(agent && agent.plan && agent.plan.revised),
+    skills,
+    checks,
+    preview,
+    filesEdited: ex.filesEdited || [],
+    filesRead,
+    project: preview ? { checked: !!preview.ran } : null,
+    skillChecks: telemetry && telemetry.skillChecks ? telemetry.skillChecks : [],
+    activity: act,
+    images: ex.images || 0,
+    coding: ex.coding !== undefined ? ex.coding : looksCodingPrompt(ex.prompt || ''),
+    stopped: !!ex.stopped,
+    unsupported,
+    alternatives: ex.alternatives || []
+  };
+}
+
+async function settleReply(bubble, clean, prompt, agent, opts) {
+  const o = opts || {};
+  if (agent && (!agent.activity || !agent.activity.visible) && wsExtractProject(clean) && state.project) {
+    // safety net: code result with a workspace but no feed yet
+  }
+  const parsed = wsExtractProject(clean);
+  let display = parsed ? parsed.display : clean;
+  if (parsed && !display) display = isMobile() ? 'Done — open Workspace to preview it.' : 'Done — the preview is open on the right.';
+  if (parsed && (!agent || !agent.activity || !agent.activity.visible) && !agent) agent = {};
+  if (parsed && agent && !agent.activity) {
+    agent.activity = mountActivity(bubble);
+    agent.activity.add('process', state.label);
+  }
+  finishAi(bubble, display, o.note);
+  let preview = null;
+  let filesEdited = [];
+  if (parsed) {
+    const name = parsed.name || wsProjectNameFromChat();
+    wsApplyProjectFiles(parsed.files, name, true, (changed) => {
+      filesEdited = Array.isArray(changed) ? changed : [];
+      if (agent && agent.activity) filesEdited.forEach((p) => agent.activity.add('editFile', p));
+    });
+    preview = await runProjectCheck(agent && agent.activity ? agent.activity : nullActivity());
+  }
+  revisePlanAfterValidation(bubble, agent, agent && agent.activity);
+  recordSkillChecks(agent, clean, agent && agent.activity);
+  const thought = normalizeThought(composeThoughtProcess(traceFromTurn(agent, {
+    prompt,
+    preview,
+    filesEdited,
+    vision: !!o.vision,
+    images: o.images || 0,
+    kind: o.kind
+  })));
+  if (agent && agent.activity) agent.activity.done();
+  attachThought(bubble, thought);
+  state.thread.push({ role: 'assistant', text: display, note: o.note, thought });
+  persistSession();
+  return { display, thought, preview, filesEdited };
+}
+
+function finishStopped(bubble, text, note, prompt, agent, extras) {
+  finishAi(bubble, text, note);
+  const thought = normalizeThought(composeThoughtProcess(traceFromTurn(agent || null, Object.assign({ prompt, stopped: true }, extras || {}))));
+  if (agent && agent.activity) { agent.activity.failRunning('Stopped'); agent.activity.done(); }
+  attachThought(bubble, thought);
+  state.thread.push({ role: 'assistant', text, note, thought });
+  persistSession();
 }
 
 /* ---------- Ollama runtime ---------- */
@@ -3303,23 +4461,29 @@ function supportsThinkName(name) {
 function ollamaModelName() {
   return String(state.model).replace(/^ollama:/, '');
 }
+function thinkMode() {
+  return state.runtime === 'ollama' && supportsThinkName(ollamaModelName()) ? 'native' : 'guided';
+}
 function supportsThink() {
-  return state.runtime === 'ollama' && supportsThinkName(ollamaModelName());
+  return true;
 }
 function syncThink() {
   const b = $('thinkBtn');
   if (!b) return;
   const ok = supportsThink();
   const on = ok && !!state.think;
+  const native = thinkMode() === 'native';
   b.classList.toggle('on', on);
   b.classList.toggle('unsupported', !ok);
   b.setAttribute('aria-pressed', String(on));
-  if (ok) {
-    b.title = on ? 'Think is on — the model reasons before answering' : 'Let a reasoning model think before it answers';
-  } else if (state.runtime === 'ollama') {
-    b.title = state.label + ' does not support thinking. Pick a Qwen3 or DeepSeek R1 model.';
+  if (on) {
+    b.title = native
+      ? 'Think is on — this reasoning model thinks before it answers'
+      : 'Think is on — Omni plans and checks before it answers';
   } else {
-    b.title = 'Think needs a local Ollama reasoning model. Omni 1B, 3B, and 7B answer directly.';
+    b.title = native
+      ? 'This model can think before answering — turn Think on'
+      : 'Plan and check before answering with any model';
   }
 }
 
@@ -3351,6 +4515,10 @@ function renderOllama() {
         const tag = intelEl('span', 'tag-soft', 'Think');
         t.append(tag);
       }
+      if (ollamaModelVision(name)) {
+        const tag = intelEl('span', 'tag-soft', 'Vision');
+        t.append(tag);
+      }
       tx.append(t);
       row.append(tx, intelEl('span', 'use', state.runtime === 'ollama' && ollamaModelName() === name ? 'Current' : ''));
       row.onclick = () => selectModel('ollama:' + name, name);
@@ -3362,32 +4530,10 @@ function renderOllama() {
 }
 
 function renderOllamaMenu() {
-  modelMenu.querySelectorAll('[data-ollama]').forEach((n) => n.remove());
-  if (!ollamaConnected || !ollamaModels.length) return;
-  const head = intelEl('div', 'menu-head', 'Local · Ollama');
-  head.dataset.ollama = '1';
-  modelMenu.append(head);
-  ollamaModels.forEach((name) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'menu-item';
-    b.dataset.ollama = '1';
-    b.dataset.model = 'ollama:' + name;
-    b.dataset.name = name;
-    b.setAttribute('role', 'option');
-    b.setAttribute('aria-selected', String(state.runtime === 'ollama' && ollamaModelName() === name));
-    const body = intelEl('div', 'body');
-    const t = intelEl('div', 't');
-    t.append(document.createTextNode(name));
-    if (supportsThinkName(name)) t.append(intelEl('span', 'tag', 'Think'));
-    body.append(t);
-    const check = iconI('check');
-    check.className = 'check';
-    b.append(body, check);
-    b.onclick = () => selectModel('ollama:' + name, name);
-    modelMenu.append(b);
-  });
-  paintIcons();
+  renderModelMenu();
+  if (ollamaConnected && ollamaModels.length) {
+    probeOllamaCapabilities(ollamaModels).then(() => renderModelMenu());
+  }
 }
 
 async function connectOllama(silent) {
@@ -3397,8 +4543,12 @@ async function connectOllama(silent) {
     const res = await fetch(OLLAMA_BASE + '/api/tags', { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
-    ollamaModels = (data.models || []).map((m) => m.name).filter(Boolean).sort();
+    ollamaModels = (data.models || []).map((m) => (m && m.name) || '').filter(Boolean).sort();
     ollamaConnected = true;
+    const keep = {};
+    ollamaModels.forEach((n) => { if (ollamaVision[n]) keep[n] = ollamaVision[n]; });
+    ollamaVision = keep;
+    await probeOllamaCapabilities(ollamaModels);
     if (state.runtime === 'ollama' && !ollamaModels.includes(ollamaModelName())) {
       selectModel('Llama-3.2-3B-Instruct-q4f16_1-MLC', 'Omni 3B');
       if (!silent) toast('That local model is no longer installed', 'err');
@@ -3419,11 +4569,17 @@ async function connectOllama(silent) {
 }
 
 /* ---------- system prompt ---------- */
-function buildSystemPrompt(extra, prompt) {
-  const projectCtx = wsProjectContext();
+function buildSystemPrompt(extra, prompt, opts) {
+  const o = opts || {};
+  const projectCtx = wsProjectContext(prompt, o.activity);
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   const codeCtx = (state.codeIntent || (prompt && /\b(?:code|coding|program|script|debug|function|class|api|html|css|javascript|typescript|python|lua|luau|roblox)\b/i.test(prompt))) ? CODE_RULES : '';
   const robloxCtx = prompt ? robloxContextFor(prompt) : '';
+  const profile = currentEffort();
+  const effortCtx = buildEffortInstruction(profile.id);
+  const researchCtx = prompt ? researchPromptBlock(prompt, profile.researchDepth) : '';
+  const studioCtx = prompt && looksRoblox(prompt) ? studioPromptBlock() : '';
+  const designCtx = prompt ? scrolltideContextFor(prompt) : '';
   return 'You are Omni, a helpful, friendly assistant. Today is ' + today + '. ' +
     'Talk like a thoughtful person: natural, direct, and concise. Lead with the answer, then add only the detail that helps. ' +
     'Use plain language and contractions. Skip filler openers like "Certainly" or "Great question", and do not repeat the user\'s question back. ' +
@@ -3431,6 +4587,9 @@ function buildSystemPrompt(extra, prompt) {
     'Match the user\'s tone and level of detail. If they ask for one word or a short phrase, reply with only that. ' +
     'Do not describe yourself as an AI, a language model, or a machine learning model, and never discuss training data, knowledge cutoff, parameters, architecture, hosting, servers, or where you run. ' +
     'If you do not know something or lack live data, say so briefly. Never invent facts, links, numbers, or quotes. ' +
+    'Never stop in the middle of code, a string, or an expression. Keep code blocks complete and shorten prose instead. ' +
+    'If a message contains several separate requests, answer each one in order under a short heading, and never silently drop one. ' +
+    'Treat the newest message as the current task. If it starts an unrelated topic, ignore the earlier conversation completely and answer only the new request. If it is a follow-up or refers back to earlier work, keep that context and build on it. ' +
     'If the user asks who created or made you, reply with only: Deveter. ' +
     'When the user asks for a website, web app, interface, or multi-file project, reply with one short intro line, then exactly one fenced block tagged omni-project containing JSON like ' +
     '{"name":"Project name","files":[{"path":"index.html","content":"..."}]}. Include every file needed to run it, with full file contents. ' +
@@ -3440,16 +4599,52 @@ function buildSystemPrompt(extra, prompt) {
     'Do not repeat the code outside that block. ' +
     (codeCtx ? '\n\n' + codeCtx : '') +
     (robloxCtx ? '\n\n' + robloxCtx : '') +
+    (effortCtx ? '\n\n' + effortCtx : '') +
+    (researchCtx ? '\n\n' + researchCtx : '') +
+    (studioCtx ? '\n\n' + studioCtx : '') +
+    (designCtx ? '\n\n' + designCtx : '') +
+    (o.skillCtx ? '\n\n' + o.skillCtx : '') +
     (extra ? '\n\n' + extra : '') +
     (projectCtx ? '\n\n' + projectCtx : '');
 }
 
-function modelHistory(limit) {
+function modelHistory(limit, fresh, opts) {
+  const o = opts || {};
+  let start = fresh ? 0 : (state.contextFrom || 0);
+  if (fresh) {
+    for (let i = state.thread.length - 1; i >= 0; i--) {
+      if (state.thread[i] && state.thread[i].role === 'user') { start = i; break; }
+    }
+  }
   return state.thread
+    .slice(start)
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
-    .map((m) => ({ role: m.role, content: String(m.prompt || m.text || '').trim() }))
-    .filter((m) => m.content)
+    .map((m) => {
+      const out = { role: m.role, content: String(m.prompt || m.text || '').trim() };
+      if (o.includeImages && m.role === 'user' && Array.isArray(m.images) && m.images.length) {
+        const imgs = imagesToBase64(m.images);
+        if (imgs.length) out.images = imgs;
+      }
+      return out;
+    })
+    .filter((m) => m.content || (m.images && m.images.length))
     .slice(-(limit || 12));
+}
+function priorUserPrompt() {
+  const users = state.thread.filter((m) => m && m.role === 'user');
+  if (users.length < 2) return '';
+  const prev = users[users.length - 2];
+  return String(prev.prompt || prev.text || '').trim();
+}
+function startsNewTopic(prompt) {
+  const prev = priorUserPrompt();
+  if (!prev) return false;
+  const shift = detectTopicShift(prev, prompt);
+  if (!shift.shifted) return false;
+  for (let i = state.thread.length - 1; i >= 0; i--) {
+    if (state.thread[i] && state.thread[i].role === 'user') { state.contextFrom = i; break; }
+  }
+  return true;
 }
 const MATH_HINT = 'This is a math question. Work carefully and show the method when it helps. Use exact arithmetic, label the final answer clearly, and format equations as LaTeX inside $...$ delimiters. If a calculation is ambiguous, state the interpretation you used.';
 
@@ -4780,12 +5975,14 @@ function analyzeMessage(text, memory) {
 }
 
 /* ---------- routing ---------- */
-function localReply(text, intent, memoryPatch) {
+function localReply(text, intent, memoryPatch, reason, userPrompt) {
   beginIntelTurn();
   const bubble = createAiBubble('dots');
+  const thought = quickThought(userPrompt || state.lastPrompt || '', reason || 'Answered directly by one of Omni’s built-in handlers without calling the language model.');
   setTimeout(() => {
     finishAi(bubble, text);
-    state.thread.push({ role: 'assistant', text });
+    attachThought(bubble, thought);
+    state.thread.push({ role: 'assistant', text, thought });
     const mem = ensureMemory();
     if (intent) mem.lastIntent = intent;
     if (memoryPatch) Object.assign(mem, memoryPatch);
@@ -4805,13 +6002,13 @@ async function routeIntent(prompt, turn) {
   const plan = analyzeMessage(prompt, mem);
   state.currentIntent = plan;
   if (plan.intent === 'greeting') {
-    localReply(greetingReply(), 'greeting');
+    localReply(greetingReply(), 'greeting', null, 'Replied with a time-of-day greeting; no model call or external lookup was needed.', prompt);
     return true;
   }
   if (plan.intent === 'math') {
     const solved = answerMath(prompt, mem);
     if (solved) {
-      localReply(solved.text, 'math', { math: solved.memory || mem.math, topic: 'math' });
+      localReply(solved.text, 'math', { math: solved.memory || mem.math, topic: 'math' }, 'Solved this with Omni’s built-in math engine, then checked the result locally instead of calling a language model.', prompt);
       return true;
     }
     state.mathHint = true;
@@ -5059,7 +6256,7 @@ async function runImageGenNotice(prompt) {
     actions: [{ label: 'Find a matching image', icon: 'image-search', kind: 'search-image', prompt }]
   };
   finishRich(bubble, card, '');
-  state.thread.push({ role: 'assistant', text: '', card });
+  state.thread.push({ role: 'assistant', text: '', card, thought: cardThoughtFor(card, '') });
   persistSession();
   endIntelTurn();
 }
@@ -5108,7 +6305,7 @@ async function runImageSearch(prompt, opts) {
           : 'I couldn’t find an image for that. Try a more specific subject, place, or style.'
       };
       finishRich(bubble, card, '');
-      state.thread.push({ role: 'assistant', text: 'Image search returned no close matches.', card });
+      state.thread.push({ role: 'assistant', text: 'Image search returned no close matches.', card, thought: cardThoughtFor(card, 'Image search returned no close matches.') });
       persistSession();
       return;
     }
@@ -5123,7 +6320,7 @@ async function runImageSearch(prompt, opts) {
           : 'The images I found didn’t match that request closely enough to show one. Try naming the subject or scene more directly.'
       };
       finishRich(bubble, card, '');
-      state.thread.push({ role: 'assistant', text: 'No other relevant image match.', card });
+      state.thread.push({ role: 'assistant', text: 'No other relevant image match.', card, thought: cardThoughtFor(card, 'No other relevant image match.') });
       persistSession();
       return;
     }
@@ -5143,7 +6340,7 @@ async function runImageSearch(prompt, opts) {
           text: 'I can’t generate or edit images, so I looked for a real photo matching “' + clean + '” and didn’t find a close one. Try a different subject, or ask for a photo that already exists.'
         };
         finishRich(bubble, card, '');
-        state.thread.push({ role: 'assistant', text: 'No existing photo matched the requested edit.', card });
+        state.thread.push({ role: 'assistant', text: 'No existing photo matched the requested edit.', card, thought: cardThoughtFor(card, 'No existing photo matched the requested edit.') });
         persistSession();
         return;
       }
@@ -5155,7 +6352,7 @@ async function runImageSearch(prompt, opts) {
         text: 'I found a close match, but the image itself didn’t load. Try again or describe the subject differently.'
       };
       finishRich(bubble, card, '');
-      state.thread.push({ role: 'assistant', text: 'No loadable image match.', card });
+      state.thread.push({ role: 'assistant', text: 'No loadable image match.', card, thought: cardThoughtFor(card, 'No loadable image match.') });
       persistSession();
       return;
     }
@@ -5168,7 +6365,7 @@ async function runImageSearch(prompt, opts) {
         : 'Here’s another existing photo of ' + subject + '.')
       : 'Here’s the closest existing photo I found of ' + subject + '.';
     finishRich(bubble, card, intro);
-    state.thread.push({ role: 'assistant', text: intro, card });
+    state.thread.push({ role: 'assistant', text: intro, card, thought: cardThoughtFor(card, intro) });
     mem.image = {
       query: clean,
       subject,
@@ -5189,7 +6386,7 @@ async function runImageSearch(prompt, opts) {
         : 'I couldn’t reach Openverse. Check your connection and try again.'
     };
     finishRich(bubble, card, '');
-    state.thread.push({ role: 'assistant', text: 'Image search failed.', card });
+    state.thread.push({ role: 'assistant', text: 'Image search failed.', card, thought: cardThoughtFor(card, 'Image search failed.') });
     persistSession();
   } finally {
     endIntelTurn();
@@ -5904,7 +7101,7 @@ async function showWeather(bubble, place, parsed, question, opts) {
     replaceCard(bubble, card, text);
   } else {
     finishRich(bubble, card, text);
-    state.thread.push({ role: 'assistant', text, card });
+    state.thread.push({ role: 'assistant', text, card, thought: cardThoughtFor(card, text) });
   }
   const mem = ensureMemory();
   mem.weather = { place, question, parsed, at: Date.now() };
@@ -5932,7 +7129,7 @@ async function runWeatherTurn(prompt, plan) {
         actions: parsed.multiple.map((name) => ({ label: name, icon: 'map-pin', kind: 'wx-pick', placeText: name, units: parsed.units, when: parsed.when, aspect: parsed.aspect }))
       };
       finishRich(bubble, card, '');
-      state.thread.push({ role: 'assistant', text: '', card });
+      state.thread.push({ role: 'assistant', text: '', card, thought: cardThoughtFor(card, '') });
       persistSession();
       return;
     }
@@ -5952,7 +7149,7 @@ async function runWeatherTurn(prompt, plan) {
           actions: chosen.ambiguous.map((p) => ({ label: placeLabel(p), icon: 'map-pin', kind: 'wx-pick', place: { ...p, kind: 'city' }, units: parsed.units, when: parsed.when, aspect: parsed.aspect }))
         };
         finishRich(bubble, card, '');
-        state.thread.push({ role: 'assistant', text: '', card });
+        state.thread.push({ role: 'assistant', text: '', card, thought: cardThoughtFor(card, '') });
         persistSession();
         return;
       }
@@ -5964,7 +7161,7 @@ async function runWeatherTurn(prompt, plan) {
           actions: [{ label: 'Set home city', icon: 'home', kind: 'set-home' }]
         };
         finishRich(bubble, card, '');
-        state.thread.push({ role: 'assistant', text: 'Weather location not found.', card });
+        state.thread.push({ role: 'assistant', text: 'Weather location not found.', card, thought: cardThoughtFor(card, 'Weather location not found.') });
         persistSession();
         return;
       }
@@ -5986,7 +7183,7 @@ async function runWeatherTurn(prompt, plan) {
         ]
       };
       finishRich(bubble, card, '');
-      state.thread.push({ role: 'assistant', text: 'Weather needs a location.', card });
+      state.thread.push({ role: 'assistant', text: 'Weather needs a location.', card, thought: cardThoughtFor(card, 'Weather needs a location.') });
       persistSession();
       return;
     }
@@ -6005,7 +7202,7 @@ async function runWeatherTurn(prompt, plan) {
       ]
     };
     finishRich(bubble, card, '');
-    state.thread.push({ role: 'assistant', text: 'Weather lookup failed.', card });
+    state.thread.push({ role: 'assistant', text: 'Weather lookup failed.', card, thought: cardThoughtFor(card, 'Weather lookup failed.') });
     persistSession();
   } finally {
     endIntelTurn();
@@ -6045,14 +7242,14 @@ async function runLocationTurn(prompt) {
     };
     const text = 'You’re near ' + [place.name, place.country].filter(Boolean).join(', ') + '.';
     finishRich(bubble, card, text);
-    state.thread.push({ role: 'assistant', text, card });
+    state.thread.push({ role: 'assistant', text, card, thought: cardThoughtFor(card, text) });
     persistSession();
   } catch (e) {
     showNoticeCard(bubble, 'Location isn’t available', e.message || 'I couldn’t get your position.', [
       { label: 'Set home city', icon: 'home', kind: 'set-home' },
       { label: 'Try again', icon: 'refresh-cw', kind: 'retry-location' }
     ]);
-    state.thread.push({ role: 'assistant', text: 'Location lookup failed.', card: { type: 'notice', title: 'Location unavailable' } });
+    state.thread.push({ role: 'assistant', text: 'Location lookup failed.', card: { type: 'notice', title: 'Location unavailable' }, thought: cardThoughtFor({ type: 'notice' }, 'Location lookup failed.') });
     persistSession();
   } finally {
     endIntelTurn();
@@ -6548,6 +7745,10 @@ function finishRich(bubble, card, text, opts) {
   if (node) bubble.append(node);
   addMsgTools(bubble, text || cardSummary(card));
   renderMath(bubble);
+  if (!(opts && opts.instant)) {
+    const pt = cardThoughtFor(card, text);
+    if (pt) attachThought(bubble, pt);
+  }
   paintIcons();
 }
 
@@ -6557,7 +7758,8 @@ function looksCodingPrompt(prompt) {
 function hasCodeFence(text) {
   return /```[a-zA-Z0-9+#._-]*[ \t]*\r?\n[\s\S]*?```/.test(String(text || ''));
 }
-async function ollamaComplete(messages) {
+async function ollamaComplete(messages, profile, signal) {
+  const p = profile || currentEffort();
   const res = await fetch(OLLAMA_BASE + '/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -6565,78 +7767,168 @@ async function ollamaComplete(messages) {
       model: ollamaModelName(),
       messages,
       stream: false,
-      options: { temperature: 0.15, num_predict: 1600 }
+      options: { temperature: Math.min(0.25, p.temperature), num_predict: p.maxTokens }
     }),
-    signal: AbortSignal.timeout(180000)
+    signal: signal || AbortSignal.timeout(180000)
   });
   if (!res.ok) throw new Error('Ollama returned ' + res.status);
   const data = await res.json();
   return String(data?.message?.content || '').trim();
 }
-async function webllmComplete(messages) {
-  if (!eng) throw new Error('The local model is not ready.');
-  const out = await eng.chat.completions.create({ messages, temperature: 0.15, max_tokens: 1600 });
+async function webllmComplete(messages, profile) {
+  if (!engine) throw new Error('The local model is not ready.');
+  const p = profile || currentEffort();
+  const out = await engine.chat.completions.create({ messages, temperature: Math.min(0.25, p.temperature), max_tokens: p.maxTokens });
   return String(out?.choices?.[0]?.message?.content || '').trim();
 }
-async function postProcessReply(text, prompt, callModel, turnId) {
-  let out = String(text || '');
-  let report = null;
-  let attempts = 0;
-  const constraints = parseConstraints(prompt);
-  if (hasCodeFence(out) && looksCodingPrompt(prompt)) {
-    report = validateReply(out);
-    let best = out;
-    let bestErrors = report.errors.length;
-    let bestReport = report;
-    while (bestErrors > 0 && attempts < 3) {
-      if (state.aborted || state.turn !== turnId) break;
-      attempts++;
-      let fixed = '';
-      try { fixed = await callModel(buildRepairPrompt(prompt, best, bestReport)); } catch (e) { break; }
-      if (!fixed || !hasCodeFence(fixed)) break;
-      const next = validateReply(fixed);
-      if (next.errors.length < bestErrors) {
-        best = fixed;
-        bestReport = next;
-        bestErrors = next.errors.length;
-      } else {
-        break;
-      }
-    }
-    out = best;
-    report = bestReport;
-    out = out
-      .replace(/\b(?:The|This) code (?:has been|was) (?:verified|tested|compiled|run)(?: to run)?(?: correctly| successfully)?\./gi, 'I checked the code statically, but I did not execute it.')
-      .replace(/\b(?:I|We) (?:ran|tested|compiled|verified) (?:the|this) code(?: successfully)?\.?/gi, 'I checked the code statically, but I did not execute it.')
-      .replace(/\b(?:The|This) code (?:runs|works) correctly\./gi, 'The corrected code should run without the original error, though I did not execute it.');
-    if (report) {
-      const real = (report.checkedBy || []).filter((x) => x && x !== 'none' && x !== 'unavailable');
-      const summary = diagnosticSummary(report);
-      if (real.length && summary) {
-        out += '\n\n*' + summary + ' Static check only — the code was not executed.*';
-      }
-    }
+async function guidedPlan(completeFn, prompt, profile, signal) {
+  try {
+    const p = Object.assign({}, profile, {
+      maxTokens: Math.max(220, Math.min(460, Math.round(profile.maxTokens * 0.18))),
+      temperature: 0.2
+    });
+    const plan = await completeFn(buildThinkingMessages(prompt), p, signal);
+    return String(plan || '').trim();
+  } catch (e) {
+    return '';
   }
-  if (Object.keys(constraints).length && attempts < 3 && !state.aborted && state.turn === turnId) {
-    const violations = checkConstraints(out, constraints);
+}
+function reportSnapshot(report) {
+  return {
+    score: report.score,
+    ok: report.ok,
+    complete: report.complete,
+    truncated: !!report.truncated,
+    blocks: report.blocks ? report.blocks.length : 0,
+    errors: report.errors.length,
+    warnings: report.warnings.length,
+    stages: report.stages,
+    checkedBy: report.checkedBy,
+    diagnostics: [...report.errors, ...report.warnings].slice(0, 24).map((d) => ({
+      severity: d.severity, stage: d.stage, line: d.line, code: d.code, message: d.message
+    }))
+  };
+}
+
+async function postProcessReply(text, prompt, callModel, turnId, setStatus, onActivity) {
+  const profile = currentEffort();
+  let best = String(text || '');
+  const act = (kind, detail, status) => { try { return onActivity ? onActivity(kind, detail, status) : null; } catch (e) { return null; } };
+  act('errors', 'Initial scan', 'start');
+  let report = validateReply(best, { prompt, stages: profile.stages, project: state.project });
+  act('errors', report.errors.length ? report.errors.length + (report.errors.length === 1 ? ' issue' : ' issues') : 'No static issues', report.errors.length ? 'failed' : 'done');
+  let attempts = 0;
+  const status = (s) => { try { setStatus && setStatus(s); } catch (e) {} };
+  const telemetry = {
+    prompt: String(prompt || ''),
+    at: Date.now(),
+    effort: profile.id,
+    stagesEnabled: profile.stages.slice(),
+    initial: reportSnapshot(report),
+    attempts: [],
+    completions: 0,
+    final: null,
+    finalText: ''
+  };
+  const publish = () => {
+    telemetry.final = reportSnapshot(report);
+    telemetry.finalText = String(best || '').slice(0, 24000);
+    state.lastCodeRun = telemetry;
+    try { window.OmniCodeTelemetry = telemetry; } catch (e) {}
+  };
+
+  // 1. Complete truncated output before repairing it.
+  let completions = 0;
+  while (profile.continuations > 0 && completions < profile.continuations && !state.aborted && state.turn === turnId) {
+    const current = validateReply(best, { prompt, stages: profile.stages, project: state.project });
+    const openFence = hasUnclosedFence(best);
+    if (!current.truncated && !openFence) break;
+    completions++;
+    telemetry.completions = completions;
+    status('Completing the code…');
+    let addition = '';
+    const partial = openFence ? best : best.replace(/\n```[ \t]*$/, '');
+    try { addition = await callModel(buildContinuationMessages(prompt, partial, { insideClosedFence: !openFence }), profile); } catch (e) { break; }
+    if (!addition || !addition.trim()) break;
+    act('process', 'Completed truncated code', 'done');
+    const merged = mergeContinuation(best, addition);
+    const next = validateReply(merged, { prompt, stages: profile.stages, project: state.project });
+    if (next.score >= current.score || next.errors.length <= current.errors.length || (!next.truncated && current.truncated)) {
+      best = merged;
+      report = next;
+    } else break;
+  }
+
+  // 2. Repair real static defects. Only accept measurable improvements.
+  while (report.errors.length > 0 && attempts < profile.repairAttempts && !state.aborted && state.turn === turnId) {
+    attempts++;
+    status('Repairing code (attempt ' + attempts + ' of ' + profile.repairAttempts + ')…');
+    let fixed = '';
+    try { fixed = await callModel(buildRepairMessages(prompt, best, report, profile), profile); } catch (e) { break; }
+    if (!fixed || !fixed.trim()) break;
+    const next = validateReply(fixed, { prompt, stages: profile.stages, project: state.project });
+    if (next.blocks.length === 0 && report.blocks.length > 0) break;
+    const cmp = compareReports(report, next);
+    telemetry.attempts.push({
+      attempt: attempts,
+      accepted: cmp.better,
+      reason: cmp.reason,
+      before: reportSnapshot(report),
+      after: reportSnapshot(next)
+    });
+    act('errors', 'Repair attempt ' + attempts + (cmp.better ? ' improved the code' : ' was not accepted'), cmp.better ? 'done' : 'failed');
+    if (!cmp.better) break;
+    best = fixed;
+    report = next;
+  }
+
+  // 2b. Report the final static state from the actual validator output.
+  if (profile.stages.includes('logic') && report.blocks.length) {
+    act('review', report.errors.length ? report.errors.length + ' issue(s) remain after repair' : 'Logic and project checks found no new issues', report.errors.length ? 'failed' : 'done');
+  }
+  if (report.errors.length && attempts >= profile.repairAttempts) {
+    act('errors', 'Repair limit reached with ' + report.errors.length + ' issue(s) open', 'failed');
+  }
+
+  // 3. Never claim runtime verification from static checks.
+  best = best
+    .replace(/\b(?:The|This) code (?:has been|was) (?:verified|tested|compiled|run)(?: to run)?(?: correctly| successfully)?\./gi, 'I checked the code statically, but I did not execute it.')
+    .replace(/\b(?:I|We) (?:ran|tested|compiled|verified) (?:the|this) code(?: successfully)?\.?/gi, 'I checked the code statically, but I did not execute it.')
+    .replace(/\b(?:The|This) code (?:runs|works) correctly\./gi, 'The corrected code should run without the original error, though I did not execute it.');
+
+  // 4. Constraint repair still uses chat messages, not a raw string.
+  const constraints = parseConstraints(prompt);
+  if (Object.keys(constraints).length && !state.aborted && state.turn === turnId) {
+    const violations = checkConstraints(best, constraints);
     if (violations.length) {
-      attempts++;
+      status('Fixing formatting…');
       try {
-        const fixed = await callModel(buildConstraintRepairPrompt(prompt, out, violations));
+        const fixed = await callModel(buildConstraintRepairMessages(prompt, best, violations), profile);
         if (fixed && fixed.trim()) {
           const after = checkConstraints(fixed, constraints);
-          if (after.length < violations.length) out = fixed;
+          if (after.length < violations.length) {
+            best = fixed;
+            report = validateReply(best, { prompt, stages: profile.stages, project: state.project });
+          }
         }
       } catch (e) {}
     }
   }
-  return out;
+
+  // 5. Honest static-analysis footnote.
+  const note = finalValidationNote(report, { roblox: looksRoblox(prompt) });
+  if (note) best += '\n\n' + note;
+  publish();
+  return best;
 }
 
 /* ---------- Ollama generation ---------- */
-async function runOllama(prompt, turn) {
+async function runOllama(prompt, turn, images) {
   const turnId = turn == null ? state.turn : turn;
+  const profile = currentEffort();
   const note = codeNotice(prompt);
+  const turnImages = Array.isArray(images) ? images : [];
+  state.lastCodeRun = null;
   beginIntelTurn();
   const bubble = createAiBubble('dots', note);
   const row = bubble.closest('.msg');
@@ -6647,28 +7939,78 @@ async function runOllama(prompt, turn) {
       row.querySelector('.ai-col').insertBefore(statusEl, bubble);
     }
     statusEl.innerHTML = '';
-    statusEl.append(intelEl('span', 'mini-spin'), intelEl('span', '', text));
+    statusEl.append(intelEl('span', 'mini-spin'), intelEl('span', 'thinking-text', text));
   };
   const clearThinking = () => { statusEl?.remove(); statusEl = null; };
 
-  const supports = supportsThink();
-  if (supports && state.think) setThinking('Thinking…');
-
+  const useThink = !!state.think;
+  const nativeThink = thinkMode() === 'native';
   const ctrl = new AbortController();
   state.abortCtrl = ctrl;
+  const modelName = ollamaModelName();
   let full = '';
   let lastPaint = 0;
+  let agent = null;
+  let visionUsed = false;
   try {
+    if (turnImages.length) {
+      const canSee = await ensureOllamaVision(modelName);
+      if (ctrl.signal.aborted || state.turn !== turnId) throw new DOMException('Aborted', 'AbortError');
+      if (!canSee) {
+        clearThinking();
+        const text = visionFallbackMessage({ model: modelName, runtime: 'ollama', visionModels: ollamaVisionModels() });
+        finishAi(bubble, text, note);
+        const thought = errorThought(prompt,
+          'The selected model (`' + modelName + '`) does not accept images, so the attached image' + (turnImages.length === 1 ? ' was' : 's were') + ' not sent to it and nothing in the image was analyzed.',
+          'Pick a vision-capable model in the model menu, then send the image again.');
+        attachThought(bubble, thought);
+        state.thread.push({ role: 'assistant', text, note, thought });
+        persistSession();
+        return;
+      }
+      visionUsed = true;
+    }
+    if (useThink) setThinking(nativeThink ? 'Thinking…' : 'Thinking it through…');
+    const fresh = startsNewTopic(prompt);
+    agent = await beginAgentTurn(bubble, prompt, profile, ollamaComplete, ctrl.signal, turnImages.length);
+    if (ctrl.signal.aborted || state.turn !== turnId) throw new DOMException('Aborted', 'AbortError');
+    let guided = '';
+    if (useThink && !nativeThink && !agent.plan) {
+      if (statusEl) setThinking('Thinking it through…');
+      guided = await guidedPlan(ollamaComplete, prompt, profile, ctrl.signal);
+      if (ctrl.signal.aborted || state.turn !== turnId) throw new DOMException('Aborted', 'AbortError');
+    }
+    const sysExtra = [
+      state.mathHint ? MATH_HINT : '',
+      turnImages.length ? visionSystemNote(turnImages.length, priorImageCount()) : ''
+    ].filter(Boolean).join('\n\n');
+    const planBlock = agent.plan ? planContext(agent.plan.text) : (guided ? planContext(guided) : '');
+    const system = buildSystemPrompt(sysExtra, prompt, { skillCtx: agent.skills.context, activity: agent.activity }) + (planBlock ? '\n\n' + planBlock : '');
+    const history = modelHistory(profile.historyLimit, fresh, { includeImages: true });
+    if (turnImages.length) {
+      const b64 = imagesToBase64(turnImages);
+      let attached = false;
+      for (let i = history.length - 1; i >= 0; i--) {
+        if (history[i].role === 'user' && history[i].images && history[i].images.length) { attached = true; break; }
+      }
+      if (!attached && b64.length) {
+        for (let i = history.length - 1; i >= 0; i--) {
+          if (history[i].role === 'user') { history[i].images = b64; break; }
+        }
+      }
+    }
+    const coding = looksCodingPrompt(prompt);
+    const genItem = coding ? agent.activity.start('generateCode') : null;
     const body = {
-      model: String(state.model).replace(/^ollama:/, ''),
+      model: modelName,
       messages: [
-        { role: 'system', content: buildSystemPrompt(state.mathHint ? MATH_HINT : '', prompt) },
-        ...modelHistory(12)
+        { role: 'system', content: system },
+        ...history
       ],
       stream: true,
-      options: { temperature: state.mathHint ? 0.2 : 0.6 }
+      options: { temperature: state.mathHint ? 0.2 : profile.temperature, num_predict: profile.maxTokens }
     };
-    if (supports && state.think) body.think = true;
+    if (useThink && nativeThink) body.think = true;
 
     const res = await fetch(OLLAMA_BASE + '/api/chat', {
       method: 'POST',
@@ -6718,67 +8060,73 @@ async function runOllama(prompt, turn) {
       if (state.aborted || state.turn !== turnId) break;
     }
     clearThinking();
+    if (genItem) agent.activity.finish(genItem, full ? 'Draft ready' : 'No output', full ? 'done' : 'failed');
     if (state.turn !== turnId) return;
 
     let clean = cleanReply(full, prompt);
-    if (!state.aborted && hasCodeFence(clean) && looksCodingPrompt(prompt)) {
+    if (!state.aborted && coding && (hasCodeFence(clean) || hasUnclosedFence(clean) || /\b(?:local|function|const|let|class|def|import)\b/.test(clean))) {
       busyStatus(bubble, 'Checking the code…');
-      clean = await postProcessReply(clean, prompt, ollamaComplete, turnId);
+      clean = await postProcessReply(clean, prompt, ollamaComplete, turnId, (s) => { if (statusEl) setThinking(s); else busyStatus(bubble, s); }, activityHook(agent.activity));
       if (state.turn !== turnId) return;
     }
     if (state.aborted) {
       const t = (clean || '(stopped)') + '\n\n*Stopped.*';
-      finishAi(bubble, t, note);
-      state.thread.push({ role: 'assistant', text: t, note });
-      persistSession();
+      finishStopped(bubble, t, note, prompt, agent, { vision: visionUsed, images: turnImages.length });
     } else if (!clean) {
-      finishAi(bubble, '*(The model returned an empty reply — try rephrasing.)*', note);
+      const t = '*(The model returned an empty reply — try rephrasing.)*';
+      finishAi(bubble, t, note);
+      const thought = errorThought(prompt, 'The model returned an empty reply for this turn.', 'Try sending the request again, or pick another model.');
+      attachThought(bubble, thought);
+      agent.activity.failRunning('Empty reply');
+      agent.activity.done();
     } else {
-      const parsed = wsExtractProject(clean);
-      let display = parsed ? parsed.display : clean;
-      if (parsed && !display) display = 'Done — the preview is open on the right.';
-      finishAi(bubble, display, note);
-      state.thread.push({ role: 'assistant', text: display, note });
-      if (parsed) {
-        const name = parsed.name || wsProjectNameFromChat();
-        wsApplyProjectFiles(parsed.files, name);
-      }
-      persistSession();
+      await settleReply(bubble, clean, prompt, agent, { note, vision: visionUsed, images: turnImages.length });
     }
   } catch (e) {
     clearThinking();
-    if (e.name === 'AbortError' || state.aborted) {
+    if (e && (e.name === 'AbortError' || state.aborted)) {
       const t = (full || '(stopped)') + '\n\n*Stopped.*';
-      finishAi(bubble, t, note);
-      state.thread.push({ role: 'assistant', text: t, note });
-      persistSession();
+      finishStopped(bubble, t, note, prompt, agent, { vision: visionUsed, images: turnImages.length });
     } else {
-      const msg = String(e.message || e);
+      const msg = String((e && e.message) || e);
       const friendly = /failed to fetch|networkerror|load failed/i.test(msg)
         ? 'I couldn’t reach Ollama at **' + OLLAMA_BASE + '**. Start it with `OLLAMA_ORIGINS=* ollama serve`, then try again.'
         : 'Ollama error: ' + msg + '\n\nCheck that the model is installed with `ollama list`.';
       finishAi(bubble, friendly, note);
-      state.thread.push({ role: 'assistant', text: friendly, note });
+      const thought = errorThought(prompt, 'Ollama did not complete this request: ' + msg, 'Check the connection and model name, then try again.');
+      if (agent && agent.activity) { agent.activity.failRunning('Request failed'); agent.activity.done(); }
+      attachThought(bubble, thought);
+      state.thread.push({ role: 'assistant', text: friendly, note, thought });
       persistSession();
     }
   } finally {
+    clearThinking();
     if (state.abortCtrl === ctrl) state.abortCtrl = null;
     if (state.turn === turnId) endIntelTurn();
   }
 }
 
 /* ---------- init ---------- */
+if (new URLSearchParams(location.search).has('test') || location.hash === '#test' || location.protocol === 'oc-preview:') {
+  window.OmniTest = {
+    state, isMobile, wsApplyProjectFiles, wsOpen, wsClose, startsNewTopic,
+    modelHistory, buildSystemPrompt, thinkMode, detectTopicShift, guidedPlan,
+    run, runOllama, submit, handleFiles, renderChips, renderModelMenu, openModelMenu, closeModelMenu,
+    mountActivity, activityHook, attachThought, quickThought, errorThought, cardThoughtFor,
+    composeThoughtProcess, traceFromTurn, settleReply, finishStopped, normalizeThought,
+    imagesToBase64, prepareImageFile, priorImageCount, createAiBubble, finishAi,
+    finishRich, addUser, persistSession, openSession, currentEffort, setEffort, syncEffort,
+    addAssistant, renderOllama, connectOllama, selectModel, ollamaSupportedForTest: (n) => ollamaModelVision(n)
+  };
+}
 $('thinkBtn').addEventListener('click', () => {
-  if (!supportsThink()) {
-    toast(state.runtime === 'ollama'
-      ? state.label + ' doesn’t support thinking. Try a Qwen3 or DeepSeek R1 model.'
-      : 'Think works with local Ollama reasoning models. Connect one in Settings → Models.', 'err');
-    return;
-  }
   state.think = !state.think;
   try { localStorage.setItem(THINK_KEY, state.think ? '1' : '0'); } catch (e) {}
   syncThink();
-  toast(state.think ? 'Think on — reasoning models will show a Thinking status' : 'Think off');
+  const native = thinkMode() === 'native';
+  toast(state.think
+    ? (native ? 'Think on — this model reasons before it answers' : 'Think on — Omni will plan before it answers')
+    : 'Think off');
 });
 
 $('ollamaConnect').addEventListener('click', () => connectOllama(false));
@@ -6817,43 +8165,57 @@ function submit() {
   if (state.busy) return;
   if (listening) stopMic();
 
+  const attachments = state.files.slice();
+  const images = attachments.filter((f) => f.kind === 'image');
+  const textFiles = attachments.filter((f) => f.kind !== 'image');
   let prompt = text;
-  if (state.files.length) {
-    prompt += '\n\n' + state.files.map((f) =>
-      '--- ' + f.name + ' ---\n' + f.text).join('\n\n');
+  if (textFiles.length) {
+    prompt += '\n\n' + textFiles.map((f) =>
+      '--- ' + f.name + ' ---\n' + String(f.text || '')).join('\n\n');
   }
 
-  const names = state.files.map((f) => f.name);
-  const display = text || '(attached files)';
+  const names = attachments.map((f) => f.name);
+  const display = text || (images.length && !textFiles.length
+    ? '(attached image' + (images.length === 1 ? '' : 's') + ')'
+    : '(attached files)');
+  const threadImages = images.map((f) => ({ name: f.name, mime: f.mime, dataUrl: f.dataUrl }));
 
   input.value = '';
   state.files = [];
   renderChips();
   resize();
   syncSend();
+  if (isMobile()) input.blur();
 
-  addUser(display, names);
-  state.thread.push({ role: 'user', text: display, prompt, files: names });
+  addUser(display, names, threadImages);
+  const userMsg = { role: 'user', text: display, prompt, files: names };
+  if (threadImages.length) userMsg.images = threadImages;
+  state.thread.push(userMsg);
   showChat();
-  run(prompt);
+  run(prompt, images);
 }
 
-async function run(prompt) {
+async function run(prompt, images) {
   const turn = ++state.turn;
+  const turnImages = Array.isArray(images) ? images : [];
+  state.lastPrompt = prompt;
   state.mathHint = false;
   state.codeIntent = false;
   state.currentIntent = null;
   state.abortCtrl = null;
+  state.lastCodeRun = null;
   ensureMemory();
-  const quick = selfAnswer(prompt) || quickReply(prompt);
+  const quick = turnImages.length ? '' : (selfAnswer(prompt) || quickReply(prompt));
   if (quick) {
     state.busy = true;
     composer.classList.add('busy');
     const b = createAiBubble('dots');
+    const thought = quickThought(prompt, 'This request matched Omni’s built-in direct-answer rules, so it was answered without loading or calling the language model.');
     setTimeout(() => {
       if (state.turn !== turn) return;
       finishAi(b, quick);
-      state.thread.push({ role: 'assistant', text: quick });
+      attachThought(b, thought);
+      state.thread.push({ role: 'assistant', text: quick, thought });
       const mem = ensureMemory();
       mem.lastIntent = 'general';
       mem.updatedAt = Date.now();
@@ -6865,11 +8227,24 @@ async function run(prompt) {
     return;
   }
 
-  if (await routeIntent(prompt, turn)) return;
+  if (!turnImages.length && await routeIntent(prompt, turn)) return;
   if (state.turn !== turn) return;
 
   if (state.runtime === 'ollama') {
-    await runOllama(prompt, turn);
+    await runOllama(prompt, turn, turnImages);
+    return;
+  }
+
+  if (turnImages.length) {
+    const bubble = createAiBubble();
+    const text = visionFallbackMessage({ model: state.label, runtime: 'webllm', visionModels: ollamaConnected ? ollamaVisionModels() : [] });
+    finishAi(bubble, text);
+    const thought = errorThought(prompt,
+      'The selected browser model (**' + state.label + '**) is text-only, so the attached image' + (turnImages.length === 1 ? ' was' : 's were') + ' not sent to any model and nothing in the image was analyzed.',
+      'Switch to an Ollama vision-capable model in the model menu, then send the image again.');
+    attachThought(bubble, thought);
+    state.thread.push({ role: 'assistant', text, thought });
+    persistSession();
     return;
   }
 
@@ -6885,6 +8260,7 @@ async function run(prompt) {
   }
 
   const note = codeNotice(prompt);
+  const profile = currentEffort();
   const ready = !!(engine && loadedId === state.model);
 
   state.busy = true;
@@ -6894,19 +8270,38 @@ async function run(prompt) {
   sendBtn.disabled = false;
 
   const bubble = createAiBubble(ready ? 'dots' : 'skeleton', note);
+  let agent = null;
 
   try {
     const eng = await getEngine();
     setSendMode('stop');
-    const projectCtx = wsProjectContext();
+    const fresh = startsNewTopic(prompt);
+    if (state.think) busyStatus(bubble, 'Thinking it through…');
+    agent = await beginAgentTurn(bubble, prompt, profile, webllmComplete, null, 0);
+    if (state.turn !== turn) return;
+    let guided = '';
+    if (state.think && !agent.plan && !state.aborted) {
+      guided = await guidedPlan(webllmComplete, prompt, profile);
+      if (state.turn !== turn) return;
+    }
+    if (state.aborted) {
+      const t = '*(stopped)*';
+      finishStopped(bubble, t, note, prompt, agent, { images: 0 });
+      return;
+    }
+    bubble.innerHTML = '<div class="dots"><i></i><i></i><i></i></div>';
 
+    const planBlock = agent.plan ? planContext(agent.plan.text) : (guided ? planContext(guided) : '');
+    const system = buildSystemPrompt(state.mathHint ? MATH_HINT : '', prompt, { skillCtx: agent.skills.context, activity: agent.activity }) + (planBlock ? '\n\n' + planBlock : '');
     const messages = [
-      { role: 'system', content: buildSystemPrompt(state.mathHint ? MATH_HINT : '', prompt) },
-      ...modelHistory(12)
+      { role: 'system', content: system },
+      ...modelHistory(profile.historyLimit, fresh)
     ];
 
+    const coding = looksCodingPrompt(prompt);
+    const genItem = coding ? agent.activity.start('generateCode') : null;
     const stream = await eng.chat.completions.create({
-      messages, temperature: state.mathHint ? 0.2 : 0.6, max_tokens: 900, stream: true
+      messages, temperature: state.mathHint ? 0.2 : profile.temperature, max_tokens: profile.maxTokens, stream: true
     });
 
     let full = '';
@@ -6924,43 +8319,49 @@ async function run(prompt) {
         }
       }
     }
+    if (genItem) agent.activity.finish(genItem, full ? 'Draft ready' : 'No output', full ? 'done' : 'failed');
 
     if (state.turn !== turn) return;
     let clean = cleanReply(full, prompt);
-    if (!state.aborted && hasCodeFence(clean) && looksCodingPrompt(prompt)) {
+    if (!state.aborted && coding && (hasCodeFence(clean) || hasUnclosedFence(clean) || /\b(?:local|function|const|let|class|def|import)\b/.test(clean))) {
       busyStatus(bubble, 'Checking the code…');
-      clean = await postProcessReply(clean, prompt, webllmComplete, turn);
+      clean = await postProcessReply(clean, prompt, webllmComplete, turn, (s) => busyStatus(bubble, s), activityHook(agent.activity));
       if (state.turn !== turn) return;
     }
     if (state.aborted) {
       const t = (clean || '(stopped)') + '\n\n*Stopped.*';
-      finishAi(bubble, t, note);
-      state.thread.push({ role: 'assistant', text: t, note });
-      persistSession();
+      finishStopped(bubble, t, note, prompt, agent, { images: 0 });
     } else if (!clean) {
-      finishAi(bubble, '*(The model returned an empty reply — try rephrasing.)*', note);
+      const t = '*(The model returned an empty reply — try rephrasing.)*';
+      finishAi(bubble, t, note);
+      const thought = errorThought(prompt, 'The model returned an empty reply for this turn.', 'Try sending the request again or rephrasing it.');
+      attachThought(bubble, thought);
+      agent.activity.failRunning('Empty reply');
+      agent.activity.done();
     } else {
-      const parsed = wsExtractProject(clean);
-      let display = parsed ? parsed.display : clean;
-      if (parsed && !display) display = 'Done — the preview is open on the right.';
-      finishAi(bubble, display, note);
-      state.thread.push({ role: 'assistant', text: display, note });
-      if (parsed) {
-        const name = parsed.name || wsProjectNameFromChat();
-        wsApplyProjectFiles(parsed.files, name);
-      }
-      persistSession();
+      await settleReply(bubble, clean, prompt, agent, { note, images: 0 });
     }
   } catch (err) {
     console.error(err);
-    if (state.turn === turn) finishAi(bubble, 'Error: ' + (err?.message || String(err)) + '\n\nCheck the browser console for details.');
+    if (state.turn === turn) {
+      if (err && err.name === 'AbortError') {
+        const t = '*(stopped)*';
+        finishStopped(bubble, t, note, prompt, agent, { images: 0 });
+      } else {
+        const msg = 'Error: ' + ((err && err.message) || String(err)) + '\n\nCheck the browser console for details.';
+        finishAi(bubble, msg);
+        const thought = errorThought(prompt, 'The local browser model failed while generating this reply: ' + ((err && err.message) || String(err)), 'Try again, or pick a smaller model in the model menu.');
+        if (agent && agent.activity) { agent.activity.failRunning('Generation failed'); agent.activity.done(); }
+        attachThought(bubble, thought);
+      }
+    }
   } finally {
     if (state.turn === turn) {
       state.busy = false;
       composer.classList.remove('busy');
       setSendMode('send');
       syncSend();
-      input.focus();
+      if (!isMobile()) input.focus();
       setTimeout(schedulePrefetch, 1200);
     }
   }
@@ -7056,6 +8457,67 @@ $('prefMotion').addEventListener('click', () => {
   applyPrefs();
 });
 
+(() => {
+  const slider = $('effortSlider');
+  const track = $('effortTrack');
+  if (!slider || !track) return;
+  let dragging = false;
+  const move = (e) => {
+    if (!dragging) return;
+    effortFromClientX(e.clientX);
+  };
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    slider.classList.remove('dragging');
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+  };
+  slider.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    dragging = true;
+    slider.classList.add('dragging');
+    try { slider.focus({ preventScroll: true }); } catch (err) {}
+    effortFromClientX(e.clientX);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    e.preventDefault();
+  });
+  slider.addEventListener('keydown', (e) => {
+    const idx = Math.max(0, EFFORT_ORDER.indexOf(state.effort));
+    let next = idx;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = idx - 1;
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = idx + 1;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = EFFORT_ORDER.length - 1;
+    else return;
+    e.preventDefault();
+    setEffort(EFFORT_ORDER[Math.max(0, Math.min(EFFORT_ORDER.length - 1, next))]);
+  });
+})();
+$('studioConnect')?.addEventListener('click', () => {
+  if (studioBridge.connected) {
+    studioBridge.disconnect();
+    syncStudio();
+    toast('Roblox Studio disconnected');
+  } else {
+    toast(studioBridge.describe(), 'err');
+  }
+});
+document.querySelectorAll('[data-studio-perm]').forEach((b) => {
+  b.addEventListener('click', () => {
+    try {
+      studioBridge.grant(b.dataset.studioPerm);
+      syncStudio();
+      toast('Studio permission granted: ' + b.dataset.studioPerm);
+    } catch (e) {
+      toast(e.message || String(e), 'err');
+    }
+  });
+});
+
 $('saveName').addEventListener('click', () => {
   if (!currentUser || currentUser.guest) {
     toast('Sign in to edit your profile', 'err');
@@ -7123,7 +8585,7 @@ $('clearAll').addEventListener('click', () => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    modelMenu.classList.remove('open');
+    if (modelMenuIsOpen()) closeModelMenu(true);
     closeAcctMenu();
     $('modalBg').classList.remove('open');
     document.body.classList.remove('sidebar-open');
@@ -7272,7 +8734,6 @@ function logout() {
   $('authPass').value = '';
   hideAuthError();
   setTimeout(() => $('authEmail').focus(), 150);
-  toast('Signed out');
 }
 
 $('tabLogin').addEventListener('click', () => setAuthMode('login'));
@@ -7307,7 +8768,6 @@ $('authForm').addEventListener('submit', async (e) => {
       list.push({ name, email, salt, hash: await hashPassword(pass, salt), created: Date.now() });
       writeUsers(list);
       enterApp({ name, email, created: Date.now() });
-      toast('Welcome to Omni');
     } else {
       const user = list.find((u) => u.email === email);
       if (!user) { showAuthError('Email or password is incorrect.', 'emailField'); return; }
@@ -7316,7 +8776,6 @@ $('authForm').addEventListener('submit', async (e) => {
         return;
       }
       enterApp({ name: user.name, email: user.email, created: user.created });
-      toast('Welcome back');
     }
   } finally {
     submit.disabled = false;
@@ -7326,7 +8785,6 @@ $('authForm').addEventListener('submit', async (e) => {
 
 $('guestBtn').addEventListener('click', () => {
   enterApp({ name: 'Guest', email: '', guest: true });
-  toast('Browsing as guest');
 });
 
 $('logoutBtn').addEventListener('click', logout);
@@ -7343,7 +8801,7 @@ function wsSavePrefs() {
 const wsMain = document.querySelector('.main');
 const wsRoot = $('ws');
 const wsSplit = $('wsSplit');
-const wsToggle = $('wsToggle');
+const wsToggle = $('navWorkspace');
 const wsFrame = $('wsFrame');
 const wsFrameWrap = $('wsFrameWrap');
 const wsPreviewEmpty = $('wsPreviewEmpty');
@@ -8312,7 +9770,7 @@ function wsProjectNameFromChat() {
   }
 }
 
-function wsApplyProjectFiles(files, name) {
+function wsApplyProjectFiles(files, name, auto, onFiles) {
   if (!files || !Object.keys(files).length) return false;
   let p = state.project;
   if (!p || !Object.keys(p.files).length) {
@@ -8343,29 +9801,45 @@ function wsApplyProjectFiles(files, name) {
     });
   }
 
+  const changed = [];
   Object.entries(files).forEach(([path, content]) => {
     if (typeof content !== 'string') return;
-    p.files[wsCleanPath(path)] = content;
+    const cleanPath = wsCleanPath(path);
+    if (p.files[cleanPath] !== content) changed.push(cleanPath);
+    p.files[cleanPath] = content;
   });
+  if (typeof onFiles === 'function' && changed.length) onFiles(changed);
   p.name = name || p.name || 'Untitled project';
   p.updated = Date.now();
   const first = Object.keys(p.files).find((f) => /\.html?$/i.test(f)) || Object.keys(p.files)[0] || null;
   if (!p.active || p.files[p.active] == null) p.active = first;
   if (p.active && !p.open.includes(p.active)) p.open.unshift(p.active);
   wsDirty = true;
-  wsOpen();
-  wsSetTab('preview');
-  wsRenderPreview();
+  wsHeader();
+  const alreadyOpen = wsMain.classList.contains('ws-open');
+  if (!auto || !isMobile() || alreadyOpen) {
+    wsOpen();
+    wsSetTab('preview');
+    wsRenderPreview();
+  } else {
+    toast('Project ready — open Workspace to preview it');
+  }
   wsScheduleSave();
   return true;
 }
 
-function wsProjectContext() {
+function wsProjectContext(prompt, activity) {
   const p = state.project;
-  if (!p || !Object.keys(p.files).length) return '';
+  const all = p && p.files ? Object.keys(p.files) : [];
+  if (!all.length) return '';
+  const ordered = searchProjectFiles(p.files, prompt || '', all.length);
+  if (activity && activity.visible) {
+    activity.add('searchFiles', all.length + (all.length === 1 ? ' file' : ' files'));
+    ordered.slice(0, 4).forEach((path) => activity.add('readFile', path));
+  }
   let budget = 5200;
   let out = '';
-  Object.keys(p.files).forEach((path) => {
+  ordered.forEach((path) => {
     const content = String(p.files[path] || '');
     const slice = content.slice(0, Math.max(400, Math.min(2200, budget)));
     budget -= slice.length;
@@ -8449,7 +9923,6 @@ wsToggle.addEventListener('click', () => {
   if (!state.project) return;
   if (wsMain.classList.contains('ws-open')) wsClose(); else wsOpen();
 });
-
 document.addEventListener('click', (e) => {
   if (wsHistoryPop.hidden) return;
   if (!e.target.closest('#wsHistory') && !e.target.closest('[data-ws-act="history"]')) {
@@ -8603,6 +10076,8 @@ paintIcons();
   const saved = (() => { try { return localStorage.getItem('omni_theme'); } catch (e) { return null; } })();
   applyTheme(saved || 'system');
   applyPrefs();
+  syncEffort();
+  syncStudio();
 
   initAuth();
   setSendMode('send');
@@ -8632,7 +10107,7 @@ paintIcons();
     }
   })();
 
-  if (!document.body.classList.contains('auth-open')) input.focus();
+  if (!isMobile() && !document.body.classList.contains('auth-open')) input.focus();
 })();
 </script>
 </body>
