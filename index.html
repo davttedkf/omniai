@@ -84,6 +84,12 @@
 
   /* ============ shell ============ */
   .shell { display: flex; height: 100dvh; height: var(--app-h, 100dvh); }
+  .reload-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px auto 16px; max-width: 760px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; color: var(--muted); font-size: 14px; }
+  .reload-note button { margin-left: auto; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+  @media (max-width: 820px) {
+    html, body { overflow: hidden; overscroll-behavior: none; }
+    .shell { position: fixed; left: 0; right: 0; top: var(--app-top, 0px); }
+  }
 
   /* ============ sidebar ============ */
   .sidebar {
@@ -513,6 +519,10 @@
     overflow-y: auto; scrollbar-width: none;
   }
   textarea#input::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  /* iOS Safari zooms into any focused field smaller than 16px, which shifts the whole page */
+  @media (pointer: coarse), (max-width: 820px) {
+    textarea#input, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px; }
+  }
   textarea#input::placeholder { color: var(--faint); }
   textarea#input:focus { outline: none; }
 
@@ -1865,6 +1875,7 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
   }
+  .studio-check { margin: 8px 0 0; font-size: 12.5px; }
   /* file change cards */
   :root { --diff-add: #5cc287; --diff-del: #ee6a70; --diff-add-bg: rgba(46, 160, 67, .12); --diff-del-bg: rgba(248, 81, 73, .11); }
   :root[data-theme="light"] { --diff-add: #1a7f37; --diff-del: #c9353d; --diff-add-bg: rgba(26, 127, 55, .09); --diff-del-bg: rgba(201, 53, 61, .08); }
@@ -2598,6 +2609,10 @@ import {
   buildChangeSet, changeTitle, applyUndo, verifyUndo, diffLines, hunks, sideBySide,
   isSensitive, baseName, dirName
 } from './omni-filechanges.js';
+import {
+  isWebsiteRequest, classifySite, runStudio, scoreAudits, AUDIT_SOURCE, VIEWPORTS, SITE_SKILLS,
+  isStudioEditRequest, studioEditAsync
+} from './omni-webstudio.js';
 
 const $ = (id) => document.getElementById(id);
 const scroll = $('scroll');
@@ -2737,6 +2752,7 @@ function persistSession() {
   const title = (first?.text || 'New chat').trim().slice(0, 48);
   const id = state.chatId || ('c' + Date.now());
   state.chatId = id;
+  try { localStorage.setItem('omni_active_chat', id); } catch (e) {}
 
   const rec = {
     id,
@@ -2854,6 +2870,7 @@ function openSession(id) {
   if (!s || state.busy) return;
   state.turn++;
   state.chatId = id;
+  try { localStorage.setItem('omni_active_chat', id); } catch (e) {}
   state.thread = (s.messages || []).map((m) => ({ ...m }));
   state.contextFrom = 0;
   state.memory = s.memory ? JSON.parse(JSON.stringify(s.memory)) : inferMemoryFromThread();
@@ -2905,8 +2922,56 @@ function showHero() {
   chatEl.hidden = true;
 }
 
+// After a reload (including the browser killing the tab), put the user back where they were.
+function recoverAfterReload() {
+  let crash = null;
+  try { crash = JSON.parse(localStorage.getItem(LOAD_KEY) || 'null'); localStorage.removeItem(LOAD_KEY); } catch (e) {}
+  // Only phones and tablets: on a computer an unfinished load usually means the tab was closed.
+  const crashed = IS_PHONE && crash && crash.id && Date.now() - (crash.at || 0) < 1000 * 60 * 15 ? crash : null;
+  if (crashed) {
+    recordCrash(crashed.id);
+    const next = phoneSafeModel(crashed.id);
+    if (next) selectModel(next, metaOf(next).name);
+  }
+  if (!currentUser || !sessions.length) return;
+  let id = null;
+  try { id = localStorage.getItem('omni_active_chat'); } catch (e) {}
+  if (crashed && crashed.chatId) id = crashed.chatId;
+  if (!id || !sessions.some((x) => x.id === id)) return;
+  openSession(id);
+  const last = state.thread[state.thread.length - 1];
+  if (!last || last.role !== 'user') {
+    if (crashed) toast(metaOf(crashed.id).name + ' used more memory than this device has, so the page reloaded. I switched to a smaller model.');
+    return;
+  }
+  // the last message never got a reply: say why and offer to send it again
+  const why = crashed
+    ? metaOf(crashed.id).name + ' used more memory than this device has, so the browser reloaded the page. ' + (phoneSafeModel(crashed.id) ? 'I switched to ' + metaOf(phoneSafeModel(crashed.id)).name + '.' : 'Every on-device model is too large here; use a computer or connect Ollama.')
+    : 'The page reloaded before I answered this.';
+  const bar = document.createElement('div');
+  bar.className = 'reload-note';
+  bar.setAttribute('role', 'status');
+  const msg = document.createElement('span');
+  msg.textContent = why;
+  bar.append(msg);
+  if (!crashed || phoneSafeModel(crashed.id)) {
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Send again';
+    retry.addEventListener('click', () => {
+      bar.remove();
+      if (state.busy) return;
+      run(last.prompt || last.text, last.images || []);
+    });
+    bar.append(retry);
+  }
+  chatEl.append(bar);
+  scrollBottom();
+}
+
 function newChat() {
   if (state.busy) return;
+  try { localStorage.removeItem('omni_active_chat'); } catch (e) {}
   state.turn++;
   state.thread = [];
   state.chatId = null;
@@ -2938,6 +3003,9 @@ function closeSidebarOnMobile() {
   const apply = () => {
     const h = Math.round((vv && vv.height) || window.innerHeight || 0);
     if (h > 120) root.style.setProperty('--app-h', h + 'px');
+    // iOS moves the visible area down when the keyboard opens; follow it instead of drifting
+    root.style.setProperty('--app-top', Math.max(0, Math.round((vv && vv.offsetTop) || 0)) + 'px');
+    if (window.scrollY && matchMedia('(max-width: 820px)').matches) window.scrollTo(0, 0);
   };
   const onChange = () => {
     const atBottom = typeof nearBottom === 'function' ? nearBottom() : true;
@@ -3715,6 +3783,15 @@ function nearBottom() {
 /* ---------- engine ---------- */
 async function getEngine() {
   if (engine && loadedId === state.model) return engine;
+  if (state.runtime !== 'ollama') {
+    const safe = phoneSafeModel(state.model);
+    if (!safe) throw new Error('This device ran out of memory loading every Omni model. Use Omni on a computer, or connect Ollama.');
+    if (safe !== state.model) {
+      const meta = metaOf(safe);
+      toast(metaOf(state.model).name + ' is too large for this device, so I’m using ' + meta.name + '.');
+      selectModel(safe, meta.name);
+    }
+  }
 
   // if this exact model is already downloading in the background, wait for it
   if (prefetchId === state.model && prefetchPromise) {
@@ -3727,6 +3804,8 @@ async function getEngine() {
   dlText.textContent = 'Downloading ' + state.label + '…';
   dlPct.textContent = 'once, then it is cached';
 
+  // If the browser kills the tab during this load, the next page load finds this marker.
+  try { localStorage.setItem(LOAD_KEY, JSON.stringify({ id: state.model, at: Date.now(), chatId: state.chatId || null })); } catch (e) {}
   engine = await webllm.CreateMLCEngine(state.model, {
     initProgressCallback: (p) => {
       const t = (p && p.text) || '';
@@ -3745,6 +3824,7 @@ async function getEngine() {
   });
 
   loadedId = state.model;
+  try { localStorage.removeItem(LOAD_KEY); } catch (e) {}
   dl.classList.remove('show');
   dlPct.textContent = '';
   return engine;
@@ -3823,7 +3903,37 @@ async function readCacheState() {
   paintModelNotes();
 }
 
+// Phones and tablets have far less GPU memory; a model that doesn't fit makes the browser
+// kill the tab, which looks like a page refresh.
+const IS_PHONE = /iPhone|iPod|Android.+Mobile|Mobile Safari/i.test(navigator.userAgent || '') ||
+  (/Macintosh/.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1) ||
+  /Android|iPad/i.test(navigator.userAgent || '');
+const LOAD_KEY = 'omni_model_loading';
+const CRASH_KEY = 'omni_model_crashed';
+// models that crashed this device recently (records expire after 3 days, so updates get a new try)
+function crashedModels() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(CRASH_KEY) || '[]') || []; } catch (e) {}
+  return list.filter((x) => x && x.id && Date.now() - (x.at || 0) < 1000 * 60 * 60 * 24 * 3).map((x) => x.id);
+}
+function recordCrash(id) {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(CRASH_KEY) || '[]') || []; } catch (e) {}
+  list = list.filter((x) => x && x.id && x.id !== id);
+  list.push({ id, at: Date.now() });
+  try { localStorage.setItem(CRASH_KEY, JSON.stringify(list)); } catch (e) {}
+}
+function phoneSafeModel(id) {
+  const crashed = crashedModels();
+  if (!crashed.includes(id) && !(IS_PHONE && /7B/.test(id))) return id;
+  const smaller = MODELS.map((m) => m.id).filter((m) => !crashed.includes(m) && !(IS_PHONE && /7B/.test(m)));
+  // pick the largest model that has not crashed and is smaller than the requested one
+  const order = MODELS.map((m) => m.id);
+  const below = smaller.filter((m) => order.indexOf(m) < order.indexOf(id));
+  return below.length ? below[below.length - 1] : (smaller[0] || null);
+}
 function schedulePrefetch() {
+  if (IS_PHONE) return; // downloading and loading every model would crash a phone tab
   if (state.runtime === 'ollama') return;
   if (!webllm || !hasGPU) return;
   const conn = navigator.connection || {};
@@ -4293,7 +4403,8 @@ async function discoverSkillsForTurn(prompt, activity, profile, imagesCount) {
     }
     activity.add('applySkill', result.selected.map((s) => s.name).join(' · '));
   }
-  const budget = profile.id === 'low' ? 900 : profile.id === 'medium' ? 1400 : profile.id === 'high' ? 1800 : profile.id === 'extra' ? 2100 : 2400;
+  // room for one full skill at low effort, two at medium (skill bodies run 650-850 characters)
+  const budget = profile.id === 'low' ? 1300 : profile.id === 'medium' ? 1900 : profile.id === 'high' ? 2300 : profile.id === 'extra' ? 2600 : 3000;
   return { ...result, context: skillContextFor(result.selected, { budget }) };
 }
 
@@ -4615,7 +4726,10 @@ async function settleReply(bubble, clean, prompt, agent, opts) {
   if (agent && agent.activity) agent.activity.done();
   attachThought(bubble, thought);
   state.thread.push(Object.assign({ role: 'assistant', text: display, note: o.note, thought }, changes ? { changes } : {}));
-  if (changes) renderChangeCard(bubble.closest('.ai-col'), changes);
+  if (changes) {
+    renderChangeCard(bubble.closest('.ai-col'), changes);
+    if (changes.entries.some((e) => /\.(?:html?|css|m?js)$/i.test(e.path))) studioQuickCheck(bubble);
+  }
   const memNow = ensureMemory();
   if (memNow.lastIntent === 'image-gen' || memNow.lastIntent === 'image-edit') memNow.lastIntent = 'general';
   persistSession();
@@ -5516,17 +5630,32 @@ function mxNumbersIn(text) {
   const found = String(text).match(/-?\d+(?:\.\d+)?/g) || [];
   return found.map(Number).filter((n) => Number.isFinite(n));
 }
+// The data set is the longest run of numbers written as a list ("80, 85, 90, 75 and 70"),
+// so counts in the sentence ("a sample of 5 students") are not treated as data.
+function mxDataList(text) {
+  const re = /-?\d+(?:\.\d+)?(?:\s*(?:,|;|\band\b|\s)\s*-?\d+(?:\.\d+)?)+/gi;
+  let best = null;
+  for (const m of String(text).matchAll(re)) {
+    const nums = (m[0].match(/-?\d+(?:\.\d+)?/g) || []).map(Number).filter(Number.isFinite);
+    if (!best || nums.length > best.length) best = nums;
+  }
+  return best;
+}
 function mxTryStats(text) {
   const t = text.toLowerCase();
+  const wantsMean = /\b(?:mean|average)\b/.test(t);
   const kind = /\bmedian\b/.test(t) ? 'median'
     : /\bmode\b/.test(t) ? 'mode'
     : /\brange\b/.test(t) ? 'range'
     : /\b(?:standard deviation|std\.? dev|variance)\b/.test(t) ? 'spread'
-    : /\b(?:mean|average)\b/.test(t) ? 'mean'
+    : wantsMean ? 'mean'
     : null;
   if (!kind) return null;
-  const nums = mxNumbersIn(text);
-  if (nums.length < 2) return null;
+  const list = mxDataList(text);
+  const all = mxNumbersIn(text);
+  // without a written list, only treat it as data when the numbers clearly are (3 or more)
+  const nums = list && list.length >= 2 ? list : (all.length >= 3 ? all : null);
+  if (!nums || nums.length < 2) return null;
   const sorted = [...nums].sort((a, b) => a - b);
   const n = nums.length;
   const sum = nums.reduce((a, b) => a + b, 0);
@@ -5564,8 +5693,8 @@ function mxTryStats(text) {
     sd = Math.sqrt(variance);
     const label = sample ? 'sample' : 'population';
     const sym = sample ? 's' : '\\sigma';
-    answer = 'The ' + label + ' variance is **$' + mxNum(variance) + '$** and the ' + label + ' standard deviation is **$' + mxNum(sd) + '$**.';
-    steps.push('$' + (sample ? '\\bar{x}' : '\\mu') + ' = ' + mxNum(mean) + '$');
+    answer = (wantsMean ? 'The mean is **$' + mxNum(mean) + '$**. ' : '') + 'The ' + label + ' variance is **$' + mxNum(variance) + '$** and the ' + label + ' standard deviation is **$' + mxNum(sd) + '$**.';
+    steps.push('$' + (sample ? '\\bar{x}' : '\\mu') + ' = \\frac{' + mxNum(sum) + '}{' + n + '} = ' + mxNum(mean) + '$');
     steps.push('$' + sym + '^2 = \\frac{\\sum (x_i - ' + (sample ? '\\bar{x}' : '\\mu') + ')^2}{' + (sample ? 'n - 1' : 'n') + '} = ' + mxNum(variance) + '$');
     steps.push('$' + sym + ' = \\sqrt{' + mxNum(variance) + '} = ' + mxNum(sd) + '$');
     if (!sample) steps.push('This treats the data as a complete population. Ask for the **sample** standard deviation if the values are only a sample.');
@@ -5758,11 +5887,24 @@ function mxTryWordProblem(text) {
     const speed = Number(m[1]), time = Number(m[2]);
     return { text: 'The distance is **$' + mxNum(speed * time) + '$ miles**.\n\n$\\text{distance} = \\text{speed} \\times \\text{time} = ' + mxNum(speed) + ' \\times ' + mxNum(time) + ' = ' + mxNum(speed * time) + '$' };
   }
-  m = t.match(/(\d+(?:\.\d+)?)\s*(?:miles?|km|kilometers?)\s*(?:in|over)\s*(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)/i);
-  if (m && /(?:average speed|how fast|speed)/i.test(t)) {
-    const dist = Number(m[1]), time = Number(m[2]);
+  m = t.match(/(\d+(?:\.\d+)?)\s*(miles?|mi|km|kilometers?|kilometres?|meters?|metres?|m)\s*(?:in|over|during)\s*(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s)\b/i);
+  if (m && /(?:average speed|how fast|speed|velocity|rate)/i.test(t)) {
+    const dist = Number(m[1]);
+    let time = Number(m[3]);
+    const du = m[2].toLowerCase(), tu = m[4].toLowerCase();
     if (!time) return null;
-    return { text: 'The average speed is **$' + mxNum(dist / time) + '$ miles per hour**.\n\n$\\text{speed} = \\frac{' + mxNum(dist) + '}{' + mxNum(time) + '} = ' + mxNum(dist / time) + '$' };
+    const metric = /^(?:km|kilomet)/.test(du), meters = /^(?:m|meters?|metres?)$/.test(du);
+    let unit, timeNote = '';
+    if (meters) {
+      if (/^(?:min)/.test(tu)) time *= 60; else if (/^(?:h)/.test(tu)) time *= 3600;
+      unit = 'meters per second';
+    } else {
+      if (/^(?:min)/.test(tu)) { timeNote = mxNum(time) + ' minutes = ' + mxNum(time / 60) + ' hours. '; time /= 60; }
+      else if (/^(?:s|sec)/.test(tu)) { timeNote = mxNum(time) + ' seconds = ' + mxNum(time / 3600) + ' hours. '; time /= 3600; }
+      unit = metric ? 'kilometers per hour (km/h)' : 'miles per hour (mph)';
+    }
+    const v = dist / time;
+    return { text: 'The average speed is **$' + mxNum(v) + '$ ' + unit + '**.\n\n' + (timeNote ? timeNote + '\n\n' : '') + '$\\text{speed} = \\frac{\\text{distance}}{\\text{time}} = \\frac{' + mxNum(dist) + '}{' + mxNum(time) + '} = ' + mxNum(v) + '$' };
   }
   {
     const unit = t.match(/(\d+(?:\.\d+)?)\s*(?:×|x|\*)\s*\$?(\d+(?:\.\d+)?)/i) ||
@@ -5914,11 +6056,15 @@ function mxTryFollowup(text, memory) {
   const mm = memory.math;
   let out = null, expr = '';
   if (mm.kind === 'binary' && mm.op) {
-    if (mm.op === '/') { out = n / (mm.right || 1); expr = n + ' ÷ ' + mm.right; }
-    else if (mm.op === '*') { out = n * mm.right; expr = n + ' × ' + mm.right; }
-    else if (mm.op === '+') { out = n + mm.right; expr = n + ' + ' + mm.right; }
-    else if (mm.op === '-') { out = n - mm.right; expr = n + ' − ' + mm.right; }
-    else if (mm.op === '^') { out = Math.pow(n, mm.right); expr = n + '^{' + mm.right + '}'; }
+    // "What is 144 / 12?" → "what about 6?" swaps the last number: 144 / 6
+    const L = mm.left != null ? mm.left : null;
+    if (L == null) return null;
+    if (mm.op === '/') { if (n === 0) return null; out = L / n; expr = mxNum(L) + ' \\div ' + mxNum(n); }
+    else if (mm.op === '*') { out = L * n; expr = mxNum(L) + ' \\times ' + mxNum(n); }
+    else if (mm.op === '+') { out = L + n; expr = mxNum(L) + ' + ' + mxNum(n); }
+    else if (mm.op === '-') { out = L - n; expr = mxNum(L) + ' - ' + mxNum(n); }
+    else if (mm.op === '^') { out = Math.pow(L, n); expr = mxNum(L) + '^{' + mxNum(n) + '}'; }
+    if (out != null) return { text: 'Using the same calculation with ' + mxNum(n) + ': **$' + mxNum(out) + '$**.\n\n$' + expr + ' = ' + mxNum(out) + '$', memory: { ...mm, right: n } };
   } else if (mm.kind === 'percentOf') {
     out = n * mm.percent / 100;
     expr = mxNum(mm.percent) + '\\% \\times ' + n;
@@ -5930,7 +6076,46 @@ function mxTryFollowup(text, memory) {
   };
 }
 
+// "rounded to 2 decimal places", "to the nearest tenth", "to 3 significant figures"
+function mxRoundingSpec(text) {
+  const t = String(text);
+  const re = /[,;]?\s*(?:and\s+|then\s+)?(?:please\s+)?(?:round(?:ed)?(?:\s+(?:it|that|the answer|off))?\s+)?(?:to|at)\s+(?:the\s+)?(?:(\d+)\s*(?:decimal(?:\s+places?)?|d\.?\s?p\.?|places?)|(\d+)\s*(?:significant\s+(?:figures?|digits?)|sig\.?\s*figs?|s\.?\s?f\.?)|nearest\s+(whole(?:\s+number)?|integer|unit|one|ten|tenth|hundred|hundredth|thousand|thousandth|cent|dollar))\b[.?!]*/i;
+  const m = t.match(re);
+  if (!m) return null;
+  if (!/\bround|\bdecimal|\bnearest|\bsignificant|\bsig|d\.?p|places?\b/i.test(m[0])) return null;
+  let spec;
+  if (m[1] != null) spec = { kind: 'dp', n: Math.min(12, Number(m[1])), label: m[1] + ' decimal place' + (m[1] === '1' ? '' : 's') };
+  else if (m[2] != null) spec = { kind: 'sf', n: Math.max(1, Math.min(15, Number(m[2]))), label: m[2] + ' significant figure' + (m[2] === '1' ? '' : 's') };
+  else {
+    const w = m[3].toLowerCase();
+    const map = { whole: 0, 'whole number': 0, integer: 0, unit: 0, one: 0, dollar: 0, tenth: 1, hundredth: 2, cent: 2, thousandth: 3, ten: -1, hundred: -2, thousand: -3 };
+    spec = { kind: 'dp', n: map[w] != null ? map[w] : 0, label: 'the nearest ' + w };
+  }
+  return { ...spec, stripped: (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim() };
+}
+function mxRoundValue(x, spec) {
+  if (!Number.isFinite(x)) return x;
+  if (spec.kind === 'sf') return Number(x.toPrecision(spec.n));
+  const f = Math.pow(10, spec.n);
+  return Math.round((x + Math.sign(x) * Number.EPSILON) * f) / f;
+}
+function mxApplyRounding(result, spec) {
+  if (!result || !spec || !result.text) return result;
+  let changed = false;
+  const text = result.text.replace(/\*\*(\$?)(-?\d+(?:\.\d+)?)(\$?)/g, (all, a, num, b) => {
+    const r = mxRoundValue(Number(num), spec);
+    if (r !== Number(num)) changed = true;
+    const shown = spec.kind === 'dp' && spec.n > 0 ? r.toFixed(spec.n) : String(r);
+    return '**' + a + shown + b;
+  });
+  return { ...result, text: text + '\n\n' + (changed ? 'Rounded to ' + spec.label + '.' : 'Already exact at ' + spec.label + '.') };
+}
 function answerMath(text, memory) {
+  const spec = mxRoundingSpec(text);
+  if (spec) return mxApplyRounding(answerMathCore(spec.stripped, memory), spec);
+  return answerMathCore(text, memory);
+}
+function answerMathCore(text, memory) {
   const mem = memory || ensureMemory();
   const follow = mxTryFollowup(text, mem);
   if (follow) return follow;
@@ -5941,14 +6126,15 @@ function answerMath(text, memory) {
     const body = eq.steps && eq.steps.length ? eq.steps.join('\n\n') : '';
     return { text: '**' + eq.answer + '**' + (body ? '\n\n' + body : '') };
   }
+  // rate and money word problems first: "average speed" is not a request for a mean
+  const word = mxTryWordProblem(text);
+  if (word) return word;
   const stats = mxTryStats(text);
   if (stats) return stats;
   const conv = mxTryConvert(text);
   if (conv) return conv;
   const pct = mxTryPercent(text);
   if (pct) return pct;
-  const word = mxTryWordProblem(text);
-  if (word) return word;
   if (/\b(?:solve|simplify|expand|factor)\b/i.test(text)) {
     const expr = mxExtractExpression(text);
     if (expr && /\b(?:simplify|expand|factor)\b/i.test(text)) {
@@ -5972,13 +6158,15 @@ function answerMath(text, memory) {
         .replace(/\s*\/\s*/g, ' \\div ');
       let memoryOut = null;
       const div = clean.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)$/);
-      if (div && Number(div[2]) !== 0) memoryOut = { kind: 'binary', op: '/', right: Number(div[2]) };
+      if (div && Number(div[2]) !== 0) memoryOut = { kind: 'binary', op: '/', left: Number(div[1]), right: Number(div[2]) };
       const mul = clean.match(/^(-?\d+(?:\.\d+)?)\s*\*\s*(-?\d+(?:\.\d+)?)$/);
-      if (mul) memoryOut = { kind: 'binary', op: '*', right: Number(mul[2]) };
+      if (mul) memoryOut = { kind: 'binary', op: '*', left: Number(mul[1]), right: Number(mul[2]) };
       const add = clean.match(/^(-?\d+(?:\.\d+)?)\s*\+\s*(-?\d+(?:\.\d+)?)$/);
-      if (add) memoryOut = { kind: 'binary', op: '+', right: Number(add[2]) };
+      if (add) memoryOut = { kind: 'binary', op: '+', left: Number(add[1]), right: Number(add[2]) };
       const sub = clean.match(/^(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)$/);
-      if (sub) memoryOut = { kind: 'binary', op: '-', right: Number(sub[2]) };
+      if (sub) memoryOut = { kind: 'binary', op: '-', left: Number(sub[1]), right: Number(sub[2]) };
+      const pow = clean.match(/^(-?\d+(?:\.\d+)?)\s*\^\s*(-?\d+(?:\.\d+)?)$/);
+      if (pow) memoryOut = { kind: 'binary', op: '^', left: Number(pow[1]), right: Number(pow[2]) };
       return {
         text: '**$' + mxNum(r.value) + '$**\n\n$' + pretty + ' = ' + mxNum(r.value) + '$' +
           (mxFracText(r.value) ? '\n\nAs a fraction: $' + mxFracText(r.value) + '$' : ''),
@@ -6054,7 +6242,7 @@ function mxLooksLikeMath(text) {
     /\b\d+(?:\.\d+)?\s*%/.test(t) ||
     /\b(?:square root|sqrt|factorial)\b/.test(t);
   const hasEq = /[a-zA-Z0-9)]\s*=\s*[-a-zA-Z0-9(]/.test(t);
-  const hasWord = /\b(?:calculate|compute|evaluate|simplify|expand|factor|solve|mean|median|mode|average|percent(?:age)?|ratio|proportion|quadratic|equation|derivative|integral|differentiate|integrate|convert|factorial|logarithm|log|sine|cosine|tangent|probability|statistics|slope|area|perimeter|volume|standard deviation|std\.? dev|variance|deviation|square root|sqrt)\b/.test(t);
+  const hasWord = /\b(?:calculate|compute|evaluate|simplify|expand|factor|solve|mean|median|mode|average|percent(?:age)?|ratio|proportion|quadratic|equation|derivative|integral|differentiate|integrate|convert|factorial|logarithm|log|sine|cosine|tangent|probability|statistics|slope|area|perimeter|volume|standard deviation|std\.? dev|variance|deviation|square root|sqrt|speed|velocity|how fast)\b/.test(t);
   if (hasEq) return true;
   if (hasOp) return true;
   if (hasWord && hasDigits) return true;
@@ -6071,6 +6259,10 @@ function imageFollowup(text, memory) {
   const t = String(text).toLowerCase().trim();
   if (/^(?:(?:please|omni)\s+)?(?:find|show|get|give|search(?:\s+for)?|look\s+for|display|pull(?:\s+up)?)?\s*(?:me\s+)?(?:another|a different|one more|some more|more|next|other)\b(?:\s+(?:one|image|photo|picture|result|option|version|match))?[?.!]*$/i.test(t)) {
     return { mode: 'another' };
+  }
+  // "make it clearer", "higher resolution", "a sharper one please": same subject, better image
+  if (/\b(?:clearer|sharper|crisper|less blurry|not blurry|less grainy|less pixelated|higher[- ](?:quality|res(?:olution)?)|high[- ](?:quality|res(?:olution)?)|hi[- ]?res|better quality|better resolution|more detail(?:ed)?|in hd|hd version|4k|larger version|bigger version|full[- ]size)\b/i.test(t) && t.split(/\s+/).length <= 12) {
+    return { mode: 'quality' };
   }
   if (/^(?:(?:please|can you|could you)\s+)?(?:make|change|edit|update|give|put|add|remove|turn|have)\b.*\b(?:it|that|this|them|him|her|the image|the picture)\b/i.test(t) ||
       /^(?:now\s+)?(?:with|wearing|in a|but make it|but with|make it)\b/i.test(t)) {
@@ -6114,8 +6306,8 @@ function analyzeMessage(text, memory) {
       intent: 'image-followup',
       image: {
         mode: imgFollow.mode,
-        query: imgFollow.mode === 'another' ? mem.image.query : imageFollowupQuery(mem, raw),
-        avoid: imgFollow.mode === 'another' ? (mem.image.shownIds || []) : []
+        query: imgFollow.mode === 'refine' ? imageFollowupQuery(mem, raw) : (mem.image.subject || mem.image.query),
+        avoid: imgFollow.mode === 'refine' ? [] : (mem.image.shownIds || [])
       }
     };
   }
@@ -6136,7 +6328,16 @@ function analyzeMessage(text, memory) {
   if (mem.lastIntent === 'math' && /^(?:and\s+)?(?:what|how)\s+about\s+\$?-?\d+(?:\.\d+)?\s*[?]?$/i.test(t)) mathFollow = true;
   if (mem.lastIntent === 'math' && !/\d/.test(t) && /\b(?:that|this|it|those|the (?:answer|result|calculation|steps?))\b/i.test(t) && /\b(?:explain|simpler|simple terms|break|walk|show|verify|check|why)\b/i.test(t)) mathFollow = true;
   let wxFollow = false;
-  if (mem.lastIntent === 'weather' && /^(?:and\s+)?(?:what|how)\s+about\s+(?:tomorrow|tonight|today|this weekend|the weekend|next week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|the (?:rain|snow|weather|forecast))\b/i.test(t)) wxFollow = true;
+  let wxPlace = '';
+  if (mem.lastIntent === 'weather' && /^(?:and\s+)?(?:what|how)\s+about\s+(?:tomorrow|tonight|today|this weekend|the weekend|next week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|the (?:rain|snow|weather|forecast|wind|humidity|temperature|uv))\b/i.test(t)) wxFollow = true;
+  // "What about London?" / "and how about New York City?" right after a forecast
+  if (mem.lastIntent === 'weather' && !wxFollow && mem.weather && Date.now() - (mem.weather.at || 0) < 1000 * 60 * 60 * 6) {
+    const pm = raw.match(/^(?:and\s+|ok(?:ay)?\s+|so\s+)?(?:what|how)\s+about\s+(?:in\s+|for\s+)?([A-Za-z\u00C0-\u024F][\w\u00C0-\u024F.'’-]*(?:,?\s+[A-Za-z\u00C0-\u024F][\w\u00C0-\u024F.'’-]*){0,4})\s*[?.!]*$/i);
+    if (pm && !/^(?:it|that|this|them|you|me|us|him|her|now|then|later|more|another|other|the\s+\w+|a\s+\w+|an\s+\w+)$/i.test(pm[1].trim()) && !WX_NOUN_RE.test(pm[1]) && !/\d/.test(pm[1])) {
+      wxPlace = pm[1].trim().replace(/^the\s+/i, '');
+      wxFollow = true;
+    }
+  }
 
   const scores = [
     ['math', mathScore + (mathFollow ? 8 : 0)],
@@ -6146,7 +6347,7 @@ function analyzeMessage(text, memory) {
   const top = scores[0];
   if (top[1] >= 4) {
     if (top[0] === 'math') return { intent: 'math' };
-    if (top[0] === 'weather') return { intent: 'weather', weather: { follow: wxFollow } };
+    if (top[0] === 'weather') return { intent: 'weather', weather: { follow: wxFollow, placeText: wxPlace } };
     if (top[0] === 'image') {
       return { intent: 'image', image: { mode: 'search', query: raw, avoid: [] } };
     }
@@ -6208,6 +6409,8 @@ async function routeIntent(prompt, turn) {
     if (plan.intent === 'image-followup' && plan.image.mode === 'refine') {
       const query = plan.image.query;
       await runImageSearch(query, { followup: true, mode: 'refine', displayQuery: query });
+    } else if (plan.intent === 'image-followup' && plan.image.mode === 'quality') {
+      await runImageSearch(plan.image.query, { followup: true, mode: 'quality', avoid: plan.image.avoid || [] });
     } else {
       await runImageSearch(plan.image.query, { avoid: plan.image.avoid || [], followup: plan.intent === 'image-followup' });
     }
@@ -6413,12 +6616,12 @@ function imageCardItem(r) {
   };
 }
 
-async function pickLoadable(ranked, avoid) {
+async function pickLoadable(ranked, avoid, opts) {
   const skip = new Set(avoid || []);
   let probes = 0;
   for (const r of ranked.slice(0, 10)) {
     if (skip.has(r.id) || skip.has(r.thumbnail) || skip.has(r.url)) continue;
-    const options = [safeUrl(r.thumbnail), safeUrl(r.url)].filter(Boolean);
+    const options = (opts && opts.full ? [safeUrl(r.url), safeUrl(r.thumbnail)] : [safeUrl(r.thumbnail), safeUrl(r.url)]).filter(Boolean);
     for (const remote of options) {
       if (probes++ >= 8) return null;
       const url = await fetchThumb(remote, 1);
@@ -6527,7 +6730,14 @@ async function runImageSearch(prompt, opts) {
         return;
       }
     }
-    const best = await pickLoadable(refined, avoid);
+    if (opts.mode === 'quality') {
+      // same subject, highest resolution among the relevant matches
+      const relevant = refined.slice(0, 12);
+      const px = (r) => (Number(r.width) || 0) * (Number(r.height) || 0);
+      const bigger = relevant.filter((r) => px(r) >= 1600 * 1000);
+      refined = (bigger.length ? bigger : relevant).sort((a, b) => px(b) - px(a));
+    }
+    const best = await pickLoadable(refined, avoid, { full: opts.mode === 'quality' });
     if (!best) {
       const card = {
         type: 'notice', icon: 'image-off', title: 'No image could be loaded',
@@ -6541,8 +6751,11 @@ async function runImageSearch(prompt, opts) {
     const subject = (imageQueries(clean)[0] || mined[0] || local[0] || clean).slice(0, 100).replace(/[.\s]+$/, '');
     const item = imageCardItem(best);
     const card = { type: 'image', query: subject, item };
+    const dims = best.width && best.height ? ' (' + best.width + ' × ' + best.height + ')' : '';
     const intro = opts.followup
-      ? (opts.mode === 'refine'
+      ? (opts.mode === 'quality'
+        ? 'Here’s a higher-resolution photo of ' + subject + dims + '. I can’t sharpen the earlier photo itself, so this is a different, larger one.'
+        : opts.mode === 'refine'
         ? 'Here’s the closest existing photo I could find for “' + subject + '”. I can’t generate or edit images, so this is a photo that already exists.'
         : 'Here’s another existing photo of ' + subject + '.')
       : 'Here’s the closest existing photo I found of ' + subject + '.';
@@ -7143,6 +7356,7 @@ function fcUndo(id, card, force) {
   const backup = { ...p.files };
   Object.keys(p.files).forEach((k) => { delete p.files[k]; });
   Object.assign(p.files, result.files);
+  if ('studioBefore' in changes) p.studio = changes.studioBefore || null; // the site's design spec goes back too
   if (!verifyUndo(changes, p.files)) {
     Object.keys(p.files).forEach((k) => { delete p.files[k]; });
     Object.assign(p.files, backup);
@@ -7288,6 +7502,298 @@ function openDiffViewer(changes, index) {
   document.body.append(overlay);
   document.addEventListener('keydown', fcEsc);
   panel.querySelector('.diff-x')?.focus();
+}
+
+/* ---------- Website Studio: plan → build → render-check → fix (omni-webstudio.js) ---------- */
+// Renders a project in a hidden, sandboxed iframe (scripts only, no same-origin access)
+// at a given viewport, runs the page audit + interaction tests inside it, and reports back.
+const STUDIO_HTML2CANVAS = 'https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js';
+function studioQaDoc(files, nonce, tests, wantShot) {
+  const boot = '<script>(function(){var errs=[];window.addEventListener("error",function(e){errs.push((e.message||"Script error")+(e.lineno?" (line "+e.lineno+")":""))});' +
+    'window.addEventListener("unhandledrejection",function(e){var r=e.reason;errs.push("Unhandled rejection: "+(r&&r.message?r.message:String(r)))});' +
+    'var oe=console.error;console.error=function(){errs.push(Array.prototype.map.call(arguments,String).join(" "));try{oe.apply(console,arguments)}catch(x){}};' +
+    'window.__omniQaErrors=errs;})();<\/script>';
+  const run = '<script>window.addEventListener("load",function(){setTimeout(function(){' +
+    'var audit=(' + AUDIT_SOURCE.replace(/<\/script/gi, '<\\/script') + ')(' + JSON.stringify(tests.vp) + ',' + JSON.stringify(tests.list).replace(/</g, '\\u003c') + ',true);' +
+    'Promise.resolve(audit).then(function(a){' +
+    (wantShot
+      ? 'var send=function(shot){parent.postMessage({__omniQA:' + JSON.stringify(nonce) + ',audit:a,errors:window.__omniQaErrors,shot:shot},"*")};' +
+        'try{window.scrollTo(0,0);var s=document.createElement("script");s.src=' + JSON.stringify(STUDIO_HTML2CANVAS) + ';s.onload=function(){html2canvas(document.body,{scale:.5,useCORS:true,logging:false,windowHeight:Math.min(document.body.scrollHeight,4000)}).then(function(c){send(c.toDataURL("image/jpeg",.72))}).catch(function(){send(null)})};s.onerror=function(){send(null)};document.head.appendChild(s)}catch(e){send(null)}'
+      : 'parent.postMessage({__omniQA:' + JSON.stringify(nonce) + ',audit:a,errors:window.__omniQaErrors},"*")') +
+    '})},700)});<\/script>';
+  let doc = wsBuildDocFrom(files, { bridge: false });
+  doc = /<head[^>]*>/i.test(doc) ? doc.replace(/<head([^>]*)>/i, (m) => m + boot) : boot + doc;
+  return /<\/body>/i.test(doc) ? doc.replace(/<\/body>/i, run + '</body>') : doc + run;
+}
+function studioRender(files, vp, tests, opts) {
+  const o = opts || {};
+  return new Promise((resolve) => {
+    const nonce = 'qa_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const frame = document.createElement('iframe');
+    frame.setAttribute('sandbox', 'allow-scripts allow-forms');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;left:-20000px;top:0;width:' + vp.width + 'px;height:' + vp.height + 'px;border:0;opacity:0;pointer-events:none;';
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      window.removeEventListener('message', onMsg);
+      clearTimeout(timer);
+      frame.remove();
+      resolve(val);
+    };
+    const onMsg = (e) => {
+      if (e.source !== frame.contentWindow || !e.data || e.data.__omniQA !== nonce) return;
+      finish({ audit: e.data.audit || null, consoleErrors: Array.isArray(e.data.errors) ? e.data.errors.slice(0, 10) : [], screenshot: e.data.shot || null });
+    };
+    const timer = setTimeout(() => finish({ audit: null, consoleErrors: ['The page did not finish rendering within 15 seconds.'] }), o.wantShot ? 25000 : 15000);
+    window.addEventListener('message', onMsg);
+    frame.srcdoc = studioQaDoc(files, nonce, { vp: vp.name, list: o.runTests === false ? [] : tests }, !!o.wantShot);
+    document.body.append(frame);
+  });
+}
+function studioLoadImage(url, ms) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    const t = setTimeout(() => { img.src = ''; resolve(false); }, ms || 7000);
+    img.onload = () => { clearTimeout(t); resolve(img.naturalWidth > 120); };
+    img.onerror = () => { clearTimeout(t); resolve(false); };
+    img.src = url;
+  });
+}
+/** Real photos only: Openverse results that actually load. Unfound slots get generated art. */
+async function studioFindImages(slots) {
+  const out = {};
+  const queue = slots.slice(0, 14);
+  const used = new Set();
+  const worker = async () => {
+    while (queue.length) {
+      const slot = queue.shift();
+      try {
+        const ranked = rankImages(await openverseSearch(slot.query, 1), slot.query);
+        for (const r of ranked.slice(0, 4)) {
+          const item = imageCardItem(r);
+          const big = slot.role === 'hero' || slot.role === 'story';
+          const url = big ? safeUrl(r.url) || item.image : item.image;
+          if (!url || used.has(url)) continue;
+          if (!(await studioLoadImage(url))) continue;
+          used.add(url);
+          out[slot.id] = { url, title: item.title, creator: item.creator, license: item.license, landing: item.landing };
+          break;
+        }
+      } catch (e) { /* this slot falls back to generated art */ }
+    }
+  };
+  await Promise.race([Promise.all([worker(), worker(), worker()]), new Promise((r) => setTimeout(r, 30000))]);
+  return out;
+}
+function studioVisionModel() {
+  if (state.runtime !== 'ollama' || !ollamaConnected) return '';
+  const name = ollamaModelName();
+  return name && ollamaModelVision(name) ? name : '';
+}
+async function studioReview(screenshot, prompt) {
+  const model = studioVisionModel();
+  if (!model || !screenshot) return '';
+  const res = await fetch(OLLAMA_BASE + '/api/chat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, stream: false, options: { temperature: 0.1, num_predict: 400 }, messages: [{ role: 'user', content: prompt, images: [String(screenshot).split(',')[1] || ''] }] }),
+    signal: AbortSignal.timeout(90000)
+  });
+  if (!res.ok) throw new Error('Ollama ' + res.status);
+  const data = await res.json();
+  return String(data?.message?.content || '');
+}
+async function studioWriteCopy(messages) {
+  const p = Object.assign({}, currentEffort(), { maxTokens: 700, temperature: 0.4 });
+  if (state.runtime === 'ollama' && ollamaConnected) return await ollamaComplete(messages, p);
+  if (engine && loadedId === state.model) return await webllmComplete(messages, p);
+  throw new Error('no model is loaded yet');
+}
+
+function studioArticle(w) { return (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w; }
+function studioCategoryLabel(c) {
+  return ({ ecommerce: 'online store', saas: 'SaaS', business: 'business', portfolio: 'portfolio', dashboard: 'dashboard', gaming: 'gaming', restaurant: 'restaurant', launch: 'product launch', news: 'editorial' })[c] || c;
+}
+
+async function runWebsiteBuild(userText) {
+  beginIntelTurn();
+  const bubble = createAiBubble('dots');
+  const activity = mountActivity(bubble);
+  const running = {};
+  const KIND = { plan: 'plan', copy: 'process', images: 'web', build: 'editFile', check: 'tests', fix: 'errors' };
+  const onStep = (step, detail) => {
+    const kind = KIND[step] || 'process';
+    if (running[kind]) { activity.finish(running[kind], detail, 'done'); running[kind] = null; }
+    else activity.add(kind, detail, 'done');
+    busyStatus(bubble, { plan: 'Planning the design…', copy: 'Writing the copy…', images: 'Finding photos…', build: 'Building the files…', check: 'Rendering and checking…', fix: 'Fixing what the check found…' }[step] || 'Working…');
+  };
+  const vision = studioVisionModel();
+  try {
+    busyStatus(bubble, 'Planning the design…');
+    activity.add('detectSkills', 'website-studio + ' + (SITE_SKILLS[classifySite(userText)] || []).slice(1).join(', '), 'done');
+    const res = await runStudio(userText, {
+      writeCopy: studioWriteCopy,
+      findImages: studioFindImages,
+      render: (files, vp, tests) => studioRender(files, vp, tests, { wantShot: !!vision && vp.name !== 'tablet' }),
+      review: vision ? studioReview : null,
+      onStep
+    }, { maxRounds: 3 });
+    const last = res.rounds[res.rounds.length - 1] || {};
+    const best = res.rounds.find((r) => r.round === res.bestRound) || last;
+    const testsPassed = (best.tests || []).filter((t) => t.pass).length;
+    const before = state.project ? { ...state.project.files } : {};
+    const prevStudio = state.project ? (state.project.studio || null) : null;
+    if (state.project && Object.keys(state.project.files || {}).length) state.project = null; // new site; Undo on the card restores the old one
+    wsApplyProjectFiles({ ...res.files }, res.brand, true);
+    if (state.project) state.project.studio = res.spec || null; // lets later messages edit this site
+    const changes = fcRecord(before, state.project ? state.project.files : {}, []);
+    if (changes) changes.studioBefore = prevStudio;
+    const photos = Object.values(res.credits || []).length;
+    const rendered = res.rounds.length && res.rounds[0].tests !== undefined && res.score != null;
+    const lines = [
+      'I built **' + res.brand + '**, ' + studioArticle(studioCategoryLabel(res.plan.category)) + ' site with ' + studioArticle(res.plan.design.direction.toLowerCase()) + ' direction: ' + res.plan.design.palette.name + ' palette, ' + res.plan.design.font.display + (res.plan.design.font.body !== res.plan.design.font.display ? ' with ' + res.plan.design.font.body : '') + '.',
+      rendered
+        ? 'I rendered it at desktop, tablet, and mobile sizes and checked the result: **' + res.score + '/100** on layout, contrast, images, and markup checks, with **' + testsPassed + ' of ' + (best.tests || []).length + '** interaction tests passing' + (res.rounds.length > 1 ? ' after ' + (res.rounds.length - 1) + ' fix round' + (res.rounds.length > 2 ? 's' : '') : '') + '.'
+        : 'I couldn’t render it for a check this time, so treat it as unverified.',
+      (best.issues && best.issues.length ? 'Still open: ' + best.issues.slice(0, 3).map((i) => i.replace(/\s*\(.*$/, '')).join('; ') + '.' : ''),
+      'Photos: ' + (photos ? photos + ' real photos from Openverse (credited in the footer)' : 'no matching photos loaded, so I used generated illustrations') + '. Copy: ' + (/^model/.test(res.copySource) ? 'written by the model' : 'Omni’s built-in copy' + (/no model/.test(res.copySource) ? ' (load a model first for custom copy)' : '')) + '.',
+      vision ? 'Visual review: screenshots were checked by ' + vision + '.' : 'Visual review: no vision model is connected, so I checked the rendered page with measurements instead of screenshots.',
+      'Open the Workspace to preview it, or tell me what to change.'
+    ].filter(Boolean);
+    const text = lines.join('\n\n');
+    activity.done();
+    finishAi(bubble, text);
+    if (changes) renderChangeCard(bubble.closest('.ai-col'), changes);
+    const thought = quickThought(userText, 'Planned ' + studioArticle(studioCategoryLabel(res.plan.category)) + ' site (' + res.plan.design.direction + '), applied skills ' + res.skills.join(', ') + ', built it, then rendered it in a hidden sandboxed preview at three viewport sizes and ran layout, contrast, image, and interaction checks. Rounds: ' + res.rounds.map((r) => 'round ' + r.round + ' scored ' + r.score + (r.fixes && r.fixes.length ? ' (fixed: ' + r.fixes.join(', ') + ')' : '')).join('; ') + '.',
+      rendered ? 'Rendered checks: ' + res.score + '/100, ' + testsPassed + ' of ' + (best.tests || []).length + ' interaction tests passed' + ((best.tests || []).some((t) => !t.pass) ? ' (failed: ' + best.tests.filter((t) => !t.pass).map((t) => t.name || t.id).join(', ') + ')' : '') + '.' : 'The site could not be rendered for checks, so it is unverified.');
+    attachThought(bubble, thought);
+    state.thread.push(Object.assign({ role: 'assistant', text, thought }, changes ? { changes } : {}));
+    const mem = ensureMemory();
+    mem.lastIntent = 'website';
+    mem.updatedAt = Date.now();
+    persistSession();
+  } catch (e) {
+    activity.failRunning('Build failed');
+    activity.done();
+    const text = 'I couldn’t finish building the site (' + String(e.message || e) + '). Nothing was changed in your workspace.';
+    finishAi(bubble, text);
+    state.thread.push({ role: 'assistant', text });
+    persistSession();
+  } finally {
+    endIntelTurn();
+  }
+}
+
+/** After a model edits a website project, render it once and report what a real render shows. */
+// Edits to a site the studio built: design, copy, sections, logos. Returns false when it
+// understood nothing, so the normal model edit path can try instead.
+async function runStudioEditTurn(userText) {
+  const p = state.project;
+  if (!p || !p.studio) return false;
+  const hasModel = !!((state.runtime === 'ollama' && ollamaConnected) || (engine && loadedId === state.model));
+  let res;
+  try {
+    res = await studioEditAsync(p.studio, { ...p.files }, userText, { writeSection: hasModel ? studioWriteCopy : null });
+  } catch (e) { return false; }
+  if (!res.handled) {
+    if (res.missing && res.missing.length && !(res.unhandled || []).some((u) => !res.missing.includes(u))) {
+      beginIntelTurn();
+      const bubble = createAiBubble('dots');
+      const text = 'Nothing to change: ' + res.missing.join('; ') + '. Your site is unchanged.';
+      finishAi(bubble, text);
+      state.thread.push({ role: 'assistant', text });
+      persistSession();
+      endIntelTurn();
+      return true;
+    }
+    if (res.needsModel && res.needsModel.length && !hasModel) {
+      beginIntelTurn();
+      const bubble = createAiBubble('dots');
+      const text = 'Adding a new section needs a model to write its text, and none is loaded. Load one from **Models** (or connect Ollama) and ask again. You can still change colors, fonts, the name, the headline, buttons, logos, and remove sections without a model.';
+      finishAi(bubble, text);
+      state.thread.push({ role: 'assistant', text });
+      persistSession();
+      endIntelTurn();
+      return true;
+    }
+    return false;
+  }
+  beginIntelTurn();
+  const bubble = createAiBubble('dots');
+  const activity = mountActivity(bubble);
+  try {
+    activity.add('plan', res.notes.join('; '), 'done');
+    const before = { ...p.files };
+    const prevStudio = p.studio;
+    wsApplyProjectFiles({ ...res.files }, p.name, true);
+    if (state.project) state.project.studio = res.spec;
+    const changes = fcRecord(before, state.project ? state.project.files : {}, []);
+    if (changes) changes.studioBefore = prevStudio;
+    activity.add('editFile', changes ? changes.entries.length + ' file' + (changes.entries.length === 1 ? '' : 's') + ' updated' : 'No file changed', 'done');
+    busyStatus(bubble, 'Rendering and checking…');
+    const audits = [];
+    for (const vp of [VIEWPORTS[0], VIEWPORTS[2]]) {
+      const r = await studioRender(state.project.files, vp, res.tests || [], { runTests: true });
+      if (r && r.audit) audits.push(r.audit);
+    }
+    const scored = audits.length ? scoreAudits(audits, []) : null;
+    activity.add('tests', scored ? 'Score ' + scored.score + ', tests ' + scored.tests.filter((t) => t.pass).length + '/' + scored.tests.length : 'Render check unavailable', 'done');
+    const lines = [
+      res.notes.length === 1 ? res.notes[0] + '.' : 'Done:\n' + res.notes.map((n) => '- ' + n).join('\n'),
+      res.kept && res.kept.length ? 'You or the model had edited ' + res.kept.join(', ') + ', so I patched ' + (res.kept.length === 1 ? 'that file' : 'those files') + ' instead of rebuilding ' + (res.kept.length === 1 ? 'it' : 'them') + ', and your edits are still there.' : '',
+      scored ? (scored.issues.filter((i) => i.severity !== 'minor').length || scored.tests.some((t) => !t.pass)
+        ? 'Render check (desktop + mobile): ' + scored.score + '/100. Open issues: ' + scored.issues.filter((i) => i.severity !== 'minor').slice(0, 3).map((i) => i.viewport + ' ' + i.id.replace(/_/g, ' ')).concat(scored.tests.filter((t) => !t.pass).map((t) => t.name + ' test failed')).join(', ') + '.'
+        : 'Render check (desktop + mobile): ' + scored.score + '/100, no layout, contrast, or interaction problems.') : 'I couldn’t render it for a check, so treat this as unverified.',
+      res.needsModel && res.needsModel.length ? 'Not done: a section about ' + res.needsModel.join(', ') + ' (the model didn’t return usable text). Try asking again.' : '',
+      res.unhandled && res.unhandled.length ? 'I didn’t change: “' + res.unhandled.join('”, “') + '”. Rephrase it, or ask for it on its own and the model will edit the code directly.' : ''
+    ].filter(Boolean);
+    const text = lines.join('\n\n');
+    activity.done();
+    finishAi(bubble, text);
+    if (changes) renderChangeCard(bubble.closest('.ai-col'), changes);
+    const thought = quickThought(userText, 'Read the request as site edits: ' + res.notes.join('; ') + '. Applied them to the site’s design spec, rebuilt untouched files, patched edited ones, then rendered desktop and mobile.',
+      scored ? 'Rendered checks: ' + scored.score + '/100.' : 'Not rendered.');
+    attachThought(bubble, thought);
+    state.thread.push(Object.assign({ role: 'assistant', text, thought }, changes ? { changes } : {}));
+    const mem = ensureMemory();
+    mem.lastIntent = 'website';
+    mem.updatedAt = Date.now();
+    persistSession();
+  } catch (e) {
+    activity.failRunning('Edit failed');
+    activity.done();
+    const text = 'I couldn’t apply that edit (' + String(e.message || e) + ').';
+    finishAi(bubble, text);
+    state.thread.push({ role: 'assistant', text });
+    persistSession();
+  } finally {
+    endIntelTurn();
+  }
+  return true;
+}
+
+async function studioQuickCheck(bubble) {
+  try {
+    const files = state.project && state.project.files;
+    if (!files || !Object.keys(files).some((f) => /\.html?$/i.test(f))) return;
+    const audits = [];
+    for (const vp of [VIEWPORTS[0], VIEWPORTS[2]]) {
+      const r = await studioRender(files, vp, [], { runTests: false });
+      if (r.audit) audits.push(r.audit);
+    }
+    if (!audits.length) return;
+    const scored = scoreAudits(audits, []);
+    const col = bubble.closest('.ai-col');
+    if (!col) return;
+    const note = intelEl('p', 'studio-check muted');
+    note.textContent = scored.issues.length
+      ? 'Render check (desktop + mobile): ' + scored.issues.filter((i) => i.severity !== 'minor').slice(0, 3).map((i) => i.viewport + ' ' + i.id.replace(/_/g, ' ')).concat(scored.issues.filter((i) => i.severity === 'minor').length ? [scored.issues.filter((i) => i.severity === 'minor').length + ' minor'] : []).join(', ') + '. Ask me to fix these.'
+      : 'Render check (desktop + mobile): no layout, contrast, image, or styling problems found.';
+    col.append(note);
+  } catch (e) { /* the check is optional */ }
 }
 
 /* ---------- home city ---------- */
@@ -8016,6 +8522,15 @@ async function runWeatherTurn(prompt, plan) {
   try {
     const parsed = parseWeatherQuery(prompt, ensureMemory());
     if (plan && plan.follow) parsed.follow = true;
+    if (plan && plan.placeText) {
+      // same question, new place: keep the earlier time and topic unless this message names its own
+      const prevParsed = ensureMemory().weather && ensureMemory().weather.parsed;
+      parsed.placeText = plan.placeText;
+      parsed.here = false;
+      parsed.multiple = [];
+      if (prevParsed && !WX_TIME_RE.test(prompt)) parsed.when = prevParsed.when || parsed.when;
+      if (prevParsed && parsed.aspect === 'general' && prevParsed.aspect) parsed.aspect = prevParsed.aspect;
+    }
 
     let place = null;
     if (parsed.multiple && parsed.multiple.length > 1) {
@@ -9120,6 +9635,7 @@ function submit() {
   if (threadImages.length) userMsg.images = threadImages;
   state.thread.push(userMsg);
   showChat();
+  persistSession(); // saved now, so a crash or reload during the reply can't lose it
   run(prompt, images);
 }
 
@@ -9185,6 +9701,15 @@ async function runTurn(prompt, images, userText) {
   }
 
   if (!safetyToolCheck(turnImages.length ? 'image_edit' : 'image_generate', userText, ['user_image'])) return;
+  if (!turnImages.length && state.project && state.project.studio && isStudioEditRequest(userText) && !isWebsiteRequest(userText, { hasProject: true })) {
+    if (!safetyToolCheck('code_preview', userText, ['sandbox'])) return;
+    if (await runStudioEditTurn(userText)) return; // anything it can't do falls through to the model
+  }
+  if (!turnImages.length && isWebsiteRequest(userText, { hasProject: !!(state.project && Object.keys(state.project.files || {}).length) })) {
+    if (!safetyToolCheck('code_preview', userText, ['sandbox'])) return;
+    await runWebsiteBuild(userText);
+    return;
+  }
   if (await routeImageStudio(prompt, userText, turnImages)) return;
   if (state.turn !== turn) return;
   if (!turnImages.length && await routeIntent(userText, turn)) return;
@@ -9861,7 +10386,8 @@ function wsNormalizeProject(p) {
     open: open.slice(0, 8),
     active,
     versions: versions.slice(0, 10),
-    updated: p?.updated || Date.now()
+    updated: p?.updated || Date.now(),
+    studio: p?.studio && typeof p.studio === 'object' && p.studio.v === 1 ? p.studio : null
   };
 }
 
@@ -10331,24 +10857,79 @@ function wsResolve(from, ref) {
   return out.join('/');
 }
 
-function wsInlineHtml(html, htmlPath) {
-  const files = state.project?.files || {};
+// Local text assets (SVG etc.) become data URLs so the sandboxed preview can show them.
+function wsAssetUrl(files, key) {
+  if (!key || files[key] == null) return null;
+  if (/\.svg$/i.test(key)) return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(String(files[key]));
+  return null;
+}
+function wsInlineCssUrls(css, cssPath, files) {
+  return String(css).replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, q, ref) => {
+    const data = wsAssetUrl(files, wsResolve(cssPath, ref));
+    return data ? 'url("' + data + '")' : m;
+  });
+}
+function wsInlineHtml(html, htmlPath, filesIn) {
+  const files = filesIn || state.project?.files || {};
+  const notes = [];
+  const usedCss = new Set();
+  const usedJs = new Set();
+  const cssFiles = Object.keys(files).filter((f) => /\.css$/i.test(f));
+  const jsFiles = Object.keys(files).filter((f) => /\.m?js$/i.test(f));
   html = html.replace(/<link\b[^>]*>/gi, (tag) => {
+    if (!/rel\s*=\s*["']?stylesheet/i.test(tag)) return tag;
     const m = tag.match(/href\s*=\s*["']([^"']+)["']/i);
     if (!m) return tag;
-    const key = wsResolve(htmlPath, m[1]);
+    if (/^(?:[a-z]+:)?\/\//i.test(m[1])) return tag;
+    let key = wsResolve(htmlPath, m[1]);
+    if (key && files[key] == null && cssFiles.length) {
+      // a common generation slip: style.css vs styles.css
+      const guess = cssFiles.find((f) => !usedCss.has(f) && wsBase(f).replace(/s?\.css$/i, '') === wsBase(key).replace(/s?\.css$/i, '')) || (cssFiles.length === 1 ? cssFiles[0] : null);
+      if (guess) { notes.push('Stylesheet "' + m[1] + '" was not found; using ' + guess + '. Fix the link before publishing.'); key = guess; }
+      else notes.push('Stylesheet "' + m[1] + '" was not found in the project.');
+    }
     if (key && files[key] != null && /\.css$/i.test(key)) {
-      return '<style>\n' + String(files[key]).replace(/<\/style/gi, '<\\/style') + '\n</style>';
+      usedCss.add(key);
+      return '<style>\n' + wsInlineCssUrls(files[key], key, files).replace(/<\/style/gi, '<\\/style') + '\n</style>';
     }
     return tag;
   });
   html = html.replace(/<script\b([^>]*)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi, (tag, pre, src) => {
-    const key = wsResolve(htmlPath, src);
+    if (/^(?:[a-z]+:)?\/\//i.test(src)) return tag;
+    let key = wsResolve(htmlPath, src);
+    if (key && files[key] == null) {
+      const unused = jsFiles.filter((f) => !usedJs.has(f));
+      const guess = unused.find((f) => wsBase(f) === wsBase(key)) || (unused.length === 1 ? unused[0] : null);
+      if (guess) { notes.push('Script "' + src + '" was not found; using ' + guess + '.'); key = guess; }
+      else notes.push('Script "' + src + '" was not found in the project.');
+    }
     if (key && files[key] != null && /\.(m?js)$/i.test(key)) {
+      usedJs.add(key);
       return '<script>\n' + String(files[key]).replace(/<\/script/gi, '<\\/script') + '\n<\/script>';
     }
     return tag;
   });
+  // images (and their generated fallbacks) that point at project files
+  html = html.replace(/(<(?:img|source)\b[^>]*?\b(?:src|data-fallback)\s*=\s*["'])([^"']+)(["'])/gi, (m, a, ref, b) => {
+    const data = wsAssetUrl(files, wsResolve(htmlPath, ref));
+    return data ? a + data + b : m;
+  });
+  html = html.replace(/(\bdata-fallback\s*=\s*["'])([^"']+)(["'])/gi, (m, a, ref, b) => {
+    const data = wsAssetUrl(files, wsResolve(htmlPath, ref));
+    return data ? a + data + b : m;
+  });
+  html = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (m, a, css, b) => a + wsInlineCssUrls(css, htmlPath, files) + b);
+  // CSS files the page never links would otherwise leave it unstyled
+  const orphans = cssFiles.filter((f) => !usedCss.has(f));
+  if (orphans.length && !usedCss.size) {
+    notes.push('The page does not link ' + orphans.join(', ') + '; the preview applies it anyway. Add a <link rel="stylesheet"> before publishing.');
+    const css = orphans.map((f) => wsInlineCssUrls(files[f], f, files)).join('\n').replace(/<\/style/gi, '<\\/style');
+    html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, '<style>\n' + css + '\n</style></head>') : '<style>\n' + css + '\n</style>' + html;
+  }
+  if (notes.length) {
+    const warn = '<script>' + notes.map((n) => 'console.warn(' + JSON.stringify('Omni preview: ' + n).replace(/</g, '\\u003c') + ');').join('') + '<\/script>';
+    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, warn + '</body>') : html + warn;
+  }
   return html;
 }
 
@@ -10411,7 +10992,15 @@ function wsReactDoc(files, jsxPaths) {
 function wsBuildDoc() {
   const p = state.project;
   if (!p) return '';
-  const files = p.files;
+  return wsBuildDocFrom(p.files);
+}
+
+function wsBuildDocFrom(files, opts) {
+  const doc = wsBuildDocRaw(files || {});
+  return opts && opts.bridge === false ? doc.split(WS_BRIDGE).join('') : doc;
+}
+
+function wsBuildDocRaw(files) {
   const paths = Object.keys(files);
   if (!paths.length) return '';
 
@@ -10423,7 +11012,7 @@ function wsBuildDoc() {
   if (jsxPaths.length && (!htmlPath || htmlWantsReact)) return wsReactDoc(files, jsxPaths);
 
   if (htmlPath) {
-    let doc = wsInlineHtml(String(html), htmlPath);
+    let doc = wsInlineHtml(String(html), htmlPath, files);
     if (/<head[^>]*>/i.test(doc)) return doc.replace(/<head([^>]*)>/i, (m) => m + WS_BRIDGE);
     return WS_BRIDGE + doc;
   }
@@ -10502,7 +11091,7 @@ function wsRenderLogs() {
 
 window.addEventListener('message', (e) => {
   const d = e.data;
-  if (!d || d.__omni !== true) return;
+  if (!d || d.__omni !== true || e.source !== wsFrame.contentWindow) return;
   wsLog(d.level, d.text);
 });
 
@@ -11077,7 +11666,9 @@ paintIcons();
   try {
     const savedModel = JSON.parse(localStorage.getItem('omni_model'));
     if (savedModel?.id && savedModel?.name) selectModel(savedModel.id, savedModel.name);
+    else if (IS_PHONE) selectModel(MODELS[0].id, MODELS[0].name); // phones start on the 1B model
   } catch (e) {}
+  recoverAfterReload();
 
   if (window.matchMedia('(max-width: 820px)').matches) document.body.classList.remove('sidebar-open');
   window.addEventListener('resize', () => { if (acctOpen) placeAcctMenu(); });
