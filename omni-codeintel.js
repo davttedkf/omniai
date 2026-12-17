@@ -291,7 +291,34 @@ const TOPIC_STOPWORDS = new Set((
   'one two three first next last new old good better best bad worse'
 ).split(/\s+/));
 
-const FOLLOWUP_RE = /\b(?:it|its|it's|that|this|these|those|they|them|their|there|same|again|also|too|instead|another|more|next|previous|above|earlier|before|after|now|then|fix|change|update|add|remove|rename|refactor|continue|keep|why|how|what about|how about|and|but|still|broken|failing|error)\b/i;
+// Words that point back at something said earlier. Bare "how"/"why"/"and" are not enough on their
+// own: "how do I reset a Linux password" is a new, self-contained question.
+const ANAPHORA_RE = /\b(?:it|its|it's|that|this|these|those|they|them|their|theirs|he|him|his|she|her|hers|one|ones|both|either|neither|former|latter|same|such|there|then|above|earlier|previous|before|instead|again|also|too|another|other|else)\b/i;
+// Messages that open by continuing the conversation.
+const CONTINUATION_START_RE = /^(?:and|but|so|also|or|plus|then|now|ok(?:ay)?|alright|what about|how about|what if|why(?:\s+(?:not|is that|so))?\s*\??$|how come|really|wait|hmm|same|go on|keep going|continue|more|elaborate|expand|simplify|shorter|longer|summari[sz]e|in (?:python|javascript|typescript|java|c\+\+|c#|go|rust|ruby|php|swift|kotlin|lua|luau|english|spanish|french|german|simple terms|plain english|one sentence)|translate|fix|change|update|add|remove|rename|refactor|rewrite|redo|try again|make it|use|can you (?:also|now|make it|add|change|fix)|could you (?:also|now|make it|add|change|fix)|give me (?:an?\s+)?(?:example|examples|another|more|a list|the code|sources?|details|steps)|show me (?:an?\s+)?(?:example|the code|how)|example|examples|why\?|how\?|source|sources)\b/i;
+// "Which is larger?", "who is older", "which one is better": a comparison with no subject of its own.
+const COMPARATIVE_RE = /^(?:so\s+|and\s+)?(?:which|who|what)(?:\s+one)?\s+(?:is|was|are|were|has|had|would be|will be)\s+(?:the\s+)?(?:\w+er|more\s+\w+|less\s+\w+|better|worse|bigger|best|worst|biggest|largest|smallest|oldest|newest|most\s+\w+|least\s+\w+)\b/i;
+// Nouns that only make sense about something already on the table.
+const DEPENDENT_NOUNS = new Set(['example', 'examples', 'detail', 'details', 'summary', 'source', 'sources', 'proof', 'step', 'steps', 'explanation', 'reason', 'reasons', 'difference', 'differences', 'version', 'code', 'answer', 'result', 'output', 'complexity', 'time', 'cost', 'price', 'size', 'height', 'population', 'area', 'age', 'capital']);
+const FOLLOWUP_RE = /\b(?:it|its|it's|that|this|these|those|they|them|their|he|him|his|she|her|there|same|again|also|too|instead|another|what about|how about)\b/i;
+
+/** Why a message reads as a continuation of the previous one ('' when it doesn't). */
+export function followupSignal(next) {
+  const cur = String(next || '').trim();
+  const words = cur.replace(/[?!.,]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const content = topicTokens(cur);
+  if (CONTINUATION_START_RE.test(cur)) return 'continues the conversation';
+  // "why is the slider not working": a problem report is about the work already in progress
+  if (/\b(?:not working|doesn'?t work|does not work|isn'?t working|is not working|won'?t (?:work|load|run|show|open|save)|stopped working|broken|throws?|error|errors|failing|fails|crash(?:es|ing)?|bug(?:gy)?|glitch\w*)\b/i.test(cur) && content.length <= 10) return 'reports a problem with the current work';
+  if (COMPARATIVE_RE.test(cur) && !content.filter((t) => !/^(?:\w+er|\w+est|better|worse|best|worst|more|less|most|least)$/.test(t)).length) return 'comparison without its own subject';
+  // A bare fragment: "Germany?", "In 2019?", "And France"
+  if (words.length <= 3 && /\?\s*$|^(?:and|or)\b/i.test(cur) && !/^(?:who|what|when|where|why|how|which|is|are|do|does|can)\b/i.test(cur)) return 'fragment';
+  // "a script that renames files": a relative "that/which/who" is not a reference back
+  const noRelative = cur.replace(/\b(?:that|which|who)\s+(?=(?:\w+s|is|are|was|were|can|could|will|would|should|does|do|has|have|takes?|returns?|makes?|lets?|shows?|works?|uses?|runs?)\b)/gi, ' ');
+  if (ANAPHORA_RE.test(noRelative) && content.length <= 12) return 'refers back';
+  if (content.length && content.length <= 3 && content.every((t) => DEPENDENT_NOUNS.has(t))) return 'depends on the earlier subject';
+  return '';
+}
 
 export function topicTokens(text) {
   const raw = String(text || '')
@@ -328,14 +355,13 @@ export function detectTopicShift(previous, next) {
   const prevDomains = DOMAIN_WORDS.filter((w) => new RegExp('\\b' + w + '\\b', 'i').test(prev));
   const curDomains = DOMAIN_WORDS.filter((w) => new RegExp('\\b' + w + '\\b', 'i').test(cur));
   const sharedDomain = prevDomains.filter((w) => curDomains.includes(w));
-  if (FOLLOWUP_RE.test(cur) && curTokens.length <= 24) {
-    return { shifted: false, reason: 'follow-up reference', overlap };
-  }
+  const signal = followupSignal(cur);
+  if (signal) return { shifted: false, reason: 'follow-up: ' + signal, overlap };
   if (overlap.length >= 2) return { shifted: false, reason: 'shared subject words', overlap };
+  if (overlap.length === 1 && curTokens.length <= 3) return { shifted: false, reason: 'short message about the same subject', overlap };
   if (sharedDomain.length) return { shifted: false, reason: 'shared domain: ' + sharedDomain[0], overlap };
   if (!curTokens.length) return { shifted: false, reason: 'no content words', overlap };
-  if (!prevTokens.length) return { shifted: true, reason: 'no shared subject', overlap };
-  return { shifted: true, reason: 'no shared subject', overlap };
+  return { shifted: true, reason: 'self-contained, no shared subject', overlap };
 }
 
 
@@ -2806,6 +2832,51 @@ const SOURCES = {
     url: 'https://github.com/EL4CTEO/roblox-skills',
     license: 'MIT'
   },
+  googleDesign: {
+    name: 'Google Gemini demolab (gemini-frontend-design)',
+    url: 'https://github.com/google-gemini/demolab',
+    license: 'Apache-2.0'
+  },
+  vercelGuidelines: {
+    name: 'Vercel Web Interface Guidelines',
+    url: 'https://github.com/vercel-labs/web-interface-guidelines',
+    license: 'MIT'
+  },
+  webQuality: {
+    name: 'Web Quality Skills (Addy Osmani)',
+    url: 'https://github.com/addyosmani/web-quality-skills',
+    license: 'MIT'
+  },
+  agentSkills: {
+    name: 'Agent Skills (Addy Osmani)',
+    url: 'https://github.com/addyosmani/agent-skills',
+    license: 'MIT'
+  },
+  karpathy: {
+    name: 'Andrej Karpathy guidelines (forrestchang)',
+    url: 'https://github.com/forrestchang/andrej-karpathy-skills',
+    license: 'MIT'
+  },
+  pocock: {
+    name: 'Skills for Real Engineers (Matt Pocock)',
+    url: 'https://github.com/mattpocock/skills',
+    license: 'MIT'
+  },
+  anthropicApache: {
+    name: 'Anthropic Skills (Apache-2.0 skills)',
+    url: 'https://github.com/anthropics/skills',
+    license: 'Apache-2.0'
+  },
+  uiuxProMax: {
+    name: 'UI/UX Pro Max (Next Level Builder)',
+    url: 'https://github.com/nextlevelbuilder/ui-ux-pro-max-skill',
+    license: 'MIT'
+  },
+  taste: {
+    name: 'Taste Skill (Leonxlnx)',
+    url: 'https://github.com/Leonxlnx/taste-skill',
+    license: 'MIT'
+  },
   omni: {
     name: 'Omni built-in',
     url: '',
@@ -3024,10 +3095,505 @@ export const SKILL_CATALOG = Object.freeze([
     requires: '', tools: ['read', 'browser'],
     source: SOURCES.omni, author: 'Omni',
     workflow: ['measure', 'find dominant cost', 'one fix', 're-measure', 'report evidence']
+  }),
+  def({
+    id: 'website-studio', name: 'Website Studio', version: '1.0.0',
+    description: 'Omni’s site engine: design direction, tokens, sections, real images, logos, render checks, and an edit loop.',
+    categories: ['design', 'frontend'], priority: 97, exclusive: '',
+    triggers: ['website', 'web site', 'landing page', 'storefront', 'online store', 'homepage', 'portfolio site', 'restaurant website', 'saas landing', 'product page', 'dashboard ui'],
+    requires: '', tools: ['read', 'edit', 'browser'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['classify site type', 'pick direction and tokens', 'write copy only', 'build sections', 'render and check', 'fix and re-render']
+  }),
+  def({
+    id: 'gemini-frontend-design', name: 'Frontend design (Google)', version: '1.0.0',
+    description: 'Bold, intentional frontend aesthetics: commit to a direction, distinctive type, real layout tension, and purposeful motion.',
+    categories: ['design', 'frontend'], priority: 88, exclusive: '',
+    triggers: ['make it look', 'looks generic', 'looks boring', 'beautiful', 'stunning', 'premium', 'aesthetic', 'visual direction', 'art direction', 'design system'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.googleDesign, author: 'Google',
+    workflow: ['name the direction', 'pick type and color with intent', 'compose layout', 'add one motion idea', 'check against generic defaults']
+  }),
+  def({
+    id: 'web-interface-guidelines', name: 'Web interface guidelines', version: '1.0.0',
+    description: 'Concrete UI rules: keyboard, focus, forms, touch targets, motion, typography, performance, and copy details.',
+    categories: ['design', 'accessibility', 'frontend'], priority: 86, exclusive: '',
+    triggers: ['ui', 'interface', 'form', 'forms', 'button', 'modal', 'dialog', 'dropdown', 'focus', 'hover state', 'touch target', 'micro-interactions', 'polish'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.vercelGuidelines, author: 'Vercel',
+    workflow: ['keyboard and focus', 'forms and inputs', 'touch and targets', 'motion and feedback', 'type and copy details']
+  }),
+  def({
+    id: 'web-quality', name: 'Web quality and Core Web Vitals', version: '1.0.0',
+    description: 'Performance budgets, Core Web Vitals, SEO, and best-practice checks for shipped pages.',
+    categories: ['performance', 'frontend'], priority: 76, exclusive: '',
+    triggers: ['core web vitals', 'lcp', 'cls', 'inp', 'lighthouse', 'page speed', 'seo', 'meta tags', 'page weight', 'load time', 'web vitals'],
+    requires: '', tools: ['read', 'edit', 'browser'],
+    source: SOURCES.webQuality, author: 'Addy Osmani',
+    workflow: ['measure first', 'check vitals', 'check budgets', 'fix largest cost', 're-measure']
+  }),
+  def({
+    id: 'accessibility-engineering', name: 'Accessibility engineering (WCAG 2.2 AA)', version: '1.0.0',
+    description: 'Build and audit for WCAG 2.2 AA: semantics, names, contrast, keyboard, focus order, motion, and forms.',
+    categories: ['accessibility', 'frontend'], priority: 83, exclusive: '',
+    triggers: ['wcag', 'accessible', 'accessibility', 'a11y', 'screen reader', 'aria', 'alt text', 'color contrast', 'keyboard only', 'assistive'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.agentSkills, author: 'Addy Osmani',
+    workflow: ['semantics first', 'names and labels', 'contrast and sizing', 'keyboard and focus', 'motion and errors']
+  }),
+  def({
+    id: 'karpathy-guidelines', name: 'Careful coding (Karpathy)', version: '1.0.0',
+    description: 'Think before coding, keep it simple, make surgical changes, and verify against a goal.',
+    categories: ['process'], priority: 30, exclusive: '',
+    triggers: ['refactor', 'rewrite', 'clean up', 'implement', 'fix this', 'change the code', 'edit the code'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.karpathy, author: 'forrestchang',
+    workflow: ['state assumptions', 'smallest change', 'touch only what is needed', 'define done', 'verify']
+  }),
+  def({
+    id: 'brainstorming', name: 'Brainstorming before building', version: '1.0.0',
+    description: 'Turn a vague idea into a clear spec through a few focused questions and options.',
+    categories: ['planning'], priority: 60, exclusive: '',
+    triggers: ['brainstorm', 'i have an idea', 'help me think', 'not sure what i want', 'ideas for', 'what should i build', 'options for'],
+    requires: '', tools: ['read'],
+    source: SOURCES.superpowers, author: 'Jesse Vincent',
+    workflow: ['understand the goal', 'ask one question at a time', 'offer 2-3 approaches', 'agree on a design', 'write it down']
+  }),
+  def({
+    id: 'code-simplification', name: 'Code simplification', version: '1.0.0',
+    description: 'Reduce complexity without changing behavior: remove dead code, flatten logic, and name things clearly.',
+    categories: ['quality'], priority: 58, exclusive: '',
+    triggers: ['simplify', 'too complex', 'clean up code', 'messy code', 'reduce complexity', 'dead code', 'make it simpler', 'refactor for readability'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.agentSkills, author: 'Addy Osmani',
+    workflow: ['pin behavior', 'remove dead code', 'flatten control flow', 'clarify names', 're-verify']
+  }),
+  def({
+    id: 'spec-driven-development', name: 'Spec-driven development', version: '1.0.0',
+    description: 'Write a short spec with acceptance criteria before code, then build and verify against it.',
+    categories: ['planning'], priority: 62, exclusive: '',
+    triggers: ['spec', 'requirements', 'acceptance criteria', 'prd', 'user stories', 'write a spec', 'feature plan'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.agentSkills, author: 'Addy Osmani',
+    workflow: ['problem and users', 'scope and non-goals', 'acceptance criteria', 'plan', 'verify against spec']
+  }),
+  def({
+    id: 'ecommerce-patterns', name: 'Ecommerce patterns', version: '1.0.0',
+    description: 'Product grids, filters, product cards, cart drawer, trust signals, and checkout entry points.',
+    categories: ['design', 'frontend'], priority: 70, exclusive: '',
+    triggers: ['online store', 'ecommerce', 'e-commerce', 'shop', 'storefront', 'product page', 'cart', 'checkout', 'product grid'],
+    requires: '\\b(?:web ?site|site|page|landing|storefront|online store|shop|store|dashboard|portfolio|blog|ui|html|css|frontend|front-end|menu|app)\\b', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['hero with one offer', 'filterable grid', 'honest product cards', 'cart drawer', 'trust and returns']
+  }),
+  def({
+    id: 'saas-landing', name: 'SaaS landing page', version: '1.0.0',
+    description: 'Product-led hero, feature hierarchy, how it works, pricing toggle, FAQ, and a single call to action.',
+    categories: ['design', 'frontend'], priority: 70, exclusive: '',
+    triggers: ['saas', 'software product', 'startup landing', 'pricing page', 'b2b', 'app landing', 'product landing'],
+    requires: '\\b(?:web ?site|site|page|landing|storefront|online store|shop|store|dashboard|portfolio|blog|ui|html|css|frontend|front-end|menu|app)\\b', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['one-line value', 'product visual', 'feature hierarchy', 'pricing', 'faq and cta']
+  }),
+  def({
+    id: 'business-site', name: 'Business site', version: '1.0.0',
+    description: 'Services, process, proof, about, and contact for service businesses and firms.',
+    categories: ['design', 'frontend'], priority: 66, exclusive: '',
+    triggers: ['business website', 'company website', 'agency', 'consulting', 'law firm', 'firm', 'services page', 'small business', 'local business'],
+    requires: '\\b(?:web ?site|site|page|landing|storefront|online store|shop|store|dashboard|portfolio|blog|ui|html|css|frontend|front-end|menu|app)\\b', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['clear offer', 'services', 'process', 'proof', 'contact']
+  }),
+  def({
+    id: 'portfolio-editorial', name: 'Portfolio (editorial)', version: '1.0.0',
+    description: 'Type-led portfolio with a selected-work grid, case-study entries, and contact.',
+    categories: ['design', 'frontend'], priority: 66, exclusive: '',
+    triggers: ['portfolio', 'personal website', 'my work', 'case studies', 'designer portfolio', 'photographer', 'artist website'],
+    requires: '\\b(?:web ?site|site|page|landing|storefront|online store|shop|store|dashboard|portfolio|blog|ui|html|css|frontend|front-end|menu|app)\\b', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['type-led intro', 'selected work', 'filters', 'about', 'contact']
+  }),
+  def({
+    id: 'dashboard-design', name: 'Dashboard design', version: '1.0.0',
+    description: 'Calm, dense data UI: KPIs, charts, tables, filters, and states.',
+    categories: ['design', 'frontend'], priority: 72, exclusive: '',
+    triggers: ['dashboard', 'admin panel', 'analytics', 'kpi', 'metrics', 'back office', 'reporting ui'],
+    requires: '\\b(?:web ?site|site|page|landing|storefront|online store|shop|store|dashboard|portfolio|blog|ui|html|css|frontend|front-end|menu|app)\\b', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['top KPIs', 'main chart', 'filters', 'sortable table', 'empty/loading/error']
+  }),
+  def({
+    id: 'data-visualization', name: 'Data visualization', version: '1.0.0',
+    description: 'Pick the right chart, label it directly, and keep color meaningful and accessible.',
+    categories: ['design'], priority: 64, exclusive: '',
+    triggers: ['chart', 'graph', 'visualization', 'plot', 'data viz', 'line chart', 'bar chart'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['question first', 'chart type', 'labels', 'color', 'accessibility']
+  }),
+  def({
+    id: 'immersive-gaming', name: 'Gaming site', version: '1.0.0',
+    description: 'Atmospheric dark UI, game modes, leaderboards, events, and community calls to action.',
+    categories: ['design', 'frontend'], priority: 66, exclusive: '',
+    triggers: ['gaming', 'game website', 'esports', 'game studio', 'clan', 'guild', 'minecraft server', 'gaming community'],
+    requires: '\\b(?:web ?site|site|page|landing|storefront|online store|shop|store|dashboard|portfolio|blog|ui|html|css|frontend|front-end|menu|app)\\b', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['atmosphere', 'modes', 'leaderboard', 'events', 'join']
+  }),
+  def({
+    id: 'hospitality-site', name: 'Restaurant and hospitality', version: '1.0.0',
+    description: 'Menu, hours, location, reservations, and atmosphere for restaurants, cafes, and hotels.',
+    categories: ['design', 'frontend'], priority: 66, exclusive: '',
+    triggers: ['restaurant', 'cafe', 'bistro', 'bakery', 'bar', 'hotel', 'menu', 'reservation', 'catering'],
+    requires: '\\b(?:web ?site|site|page|landing|storefront|online store|shop|store|dashboard|portfolio|blog|ui|html|css|frontend|front-end|menu|app)\\b', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['atmosphere', 'menu', 'reserve', 'visit', 'story']
+  }),
+  def({
+    id: 'product-launch', name: 'Product launch', version: '1.0.0',
+    description: 'Reveal page for one product: hero, highlights, specs, countdown, and pre-order.',
+    categories: ['design', 'frontend'], priority: 66, exclusive: '',
+    triggers: ['product launch', 'launch page', 'pre-order', 'preorder', 'coming soon', 'new product', 'kickstarter'],
+    requires: '\\b(?:web ?site|site|page|landing|storefront|online store|shop|store|dashboard|portfolio|blog|ui|html|css|frontend|front-end|menu|app)\\b', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['reveal', 'highlights', 'specs', 'countdown', 'pre-order']
+  }),
+  def({
+    id: 'content-first-editorial', name: 'Editorial and news', version: '1.0.0',
+    description: 'Readable article layouts, hierarchy, bylines, and newsletter signup.',
+    categories: ['design', 'frontend'], priority: 62, exclusive: '',
+    triggers: ['blog', 'news site', 'magazine', 'newsletter site', 'articles', 'publication', 'journal'],
+    requires: '\\b(?:web ?site|site|page|landing|storefront|online store|shop|store|dashboard|portfolio|blog|ui|html|css|frontend|front-end|menu|app)\\b', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['lead story', 'sections', 'readable article', 'byline and date', 'signup']
+  }),
+  def({
+    id: 'responsive-layout', name: 'Responsive layout', version: '1.0.0',
+    description: 'Fluid type, intrinsic grids, and breakpoints that work from 320px to wide screens.',
+    categories: ['frontend'], priority: 68, exclusive: '',
+    triggers: ['responsive', 'mobile friendly', 'mobile layout', 'breakpoints', 'works on phone', 'looks bad on mobile'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.omni, author: 'Omni',
+    workflow: ['mobile first', 'fluid type', 'intrinsic grids', 'test widths', 'fix overflow']
+  }),
+  def({
+    id: 'grill-me', name: 'Stress-test a plan (grill me)', version: '1.0.0',
+    description: 'Interview the user in rounds to expose every open decision in a plan before acting on it.',
+    categories: ['planning'], priority: 78, exclusive: '',
+    triggers: ['grill me', 'stress test', 'stress-test', 'poke holes', 'devil\u2019s advocate', 'challenge my plan', 'challenge my idea', 'tear apart', 'sanity check my plan', 'find the flaws', 'what am i missing'],
+    requires: '', tools: ['read'],
+    source: SOURCES.pocock, author: 'Matt Pocock',
+    workflow: ['map the decision tree', 'ask the frontier', 'recommend an answer each', 'recompute', 'confirm shared understanding']
+  }),
+  def({
+    id: 'tutor', name: 'Teach and tutor', version: '1.0.0',
+    description: 'Teach a topic so it sticks: tie it to the learner’s goal, keep lessons small, and use retrieval practice.',
+    categories: ['learning'], priority: 74, exclusive: '',
+    triggers: ['teach me', 'help me learn', 'i want to learn', 'tutor me', 'quiz me', 'study', 'explain like i\u2019m', 'learn about', 'lesson on', 'practice problems', 'flashcards'],
+    requires: '', tools: ['read'],
+    source: SOURCES.pocock, author: 'Matt Pocock',
+    workflow: ['find the mission', 'gauge the level', 'teach one small thing', 'practice with feedback', 'point to a primary source']
+  }),
+  def({
+    id: 'codebase-design', name: 'Codebase design (deep modules)', version: '1.0.0',
+    description: 'Design modules with small interfaces and a lot of behavior behind them; place seams where they make code testable.',
+    categories: ['architecture'], priority: 72, exclusive: '',
+    triggers: ['architecture', 'module design', 'interface design', 'api surface', 'too coupled', 'tightly coupled', 'hard to test', 'make it testable', 'separation of concerns', 'where should this live', 'code structure', 'design the modules'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.pocock, author: 'Matt Pocock',
+    workflow: ['find the callers', 'shrink the interface', 'hide complexity', 'place the seam', 'test through the interface']
+  }),
+  def({
+    id: 'domain-modeling', name: 'Domain modeling', version: '1.0.0',
+    description: 'Pin down the project’s vocabulary and record decisions: a glossary and short decision records.',
+    categories: ['architecture'], priority: 60, exclusive: '',
+    triggers: ['glossary', 'domain model', 'ubiquitous language', 'naming things', 'what should i call', 'terminology', 'adr', 'architecture decision', 'decision record', 'ddd', 'bounded context'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.pocock, author: 'Matt Pocock',
+    workflow: ['collect terms', 'challenge vague ones', 'test with edge cases', 'write the glossary', 'record decisions']
+  }),
+  def({
+    id: 'prototype', name: 'Throwaway prototype', version: '1.0.0',
+    description: 'Build the smallest throwaway thing that answers one design question, then fold the answer into real code.',
+    categories: ['planning'], priority: 62, exclusive: '',
+    triggers: ['prototype', 'proof of concept', 'poc', 'spike', 'quick demo', 'try it out', 'throwaway', 'mock it up quickly', 'feasibility'],
+    requires: '', tools: ['read', 'edit', 'preview'],
+    source: SOURCES.pocock, author: 'Matt Pocock',
+    workflow: ['name the question', 'pick logic or UI', 'build the minimum', 'show the state', 'capture the verdict']
+  }),
+  def({
+    id: 'plain-language', name: 'Plain-language re-explain', version: '1.0.0',
+    description: 'When the user is lost, re-pitch the last answer from scratch in short, simple sentences.',
+    categories: ['writing'], priority: 70, exclusive: '',
+    triggers: ['i don\u2019t understand', 'i dont understand', 'dont get it', 'don\u2019t get it', 'confused', 'what do you mean', 'you lost me', 'simpler', 'eli5', 'explain like i\u2019m 5', 'in plain english', 'too technical', 'huh?'],
+    requires: '', tools: ['read'],
+    source: SOURCES.pocock, author: 'Matt Pocock',
+    workflow: ['find where it lost them', 'restate the goal', 'short sentences', 'one idea each', 'check understanding']
+  }),
+  def({
+    id: 'discernment-nudge', name: 'Discernment nudge', version: '1.0.0',
+    description: 'After advice the user will act on, add two or three specific questions that help them check it.',
+    categories: ['quality'], priority: 56, exclusive: '',
+    triggers: ['should i quit', 'should i buy', 'should i invest', 'should i take', 'should i accept', 'should i move', 'should i hire', 'should i switch', 'should i sell', 'should i start', 'which should i choose', 'is it worth', 'help me decide', 'business plan', 'budget', 'forecast', 'projection', 'pros and cons', 'go-to-market', 'pricing strategy'],
+    requires: '', tools: ['read'],
+    source: SOURCES.anthropicApache, author: 'Anthropic',
+    workflow: ['decide if it applies', 'find the load-bearing claims', 'write specific prompts', 'once per conversation']
+  }),
+  def({
+    id: 'doc-coauthoring', name: 'Document co-authoring', version: '1.0.0',
+    description: 'Write specs, proposals, and decision docs with the user: gather context, build section by section, then test it as a reader.',
+    categories: ['writing'], priority: 68, exclusive: '',
+    triggers: ['design doc', 'write a doc', 'write a proposal', 'proposal', 'rfc', 'prd', 'decision doc', 'technical spec', 'one-pager', 'write up', 'writeup', 'memo'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.anthropicApache, author: 'Anthropic',
+    workflow: ['doc type, audience, impact', 'gather context', 'outline', 'draft section by section', 'reader test']
+  }),
+  def({
+    id: 'internal-comms', name: 'Internal communications', version: '1.0.0',
+    description: 'Status updates, 3P updates, incident reports, newsletters, and leadership updates.',
+    categories: ['writing'], priority: 64, exclusive: '',
+    triggers: ['status update', 'status report', 'weekly update', '3p update', 'progress plans problems', 'incident report', 'postmortem', 'post-mortem', 'newsletter', 'leadership update', 'team update', 'announcement', 'standup update'],
+    requires: '', tools: ['read'],
+    source: SOURCES.anthropicApache, author: 'Anthropic',
+    workflow: ['identify the type', 'lead with the headline', 'structure by type', 'be specific', 'end with asks']
+  }),
+  def({
+    id: 'mcp-builder', name: 'MCP server builder', version: '1.0.0',
+    description: 'Design and build Model Context Protocol servers whose tools agents can actually use well.',
+    categories: ['backend'], priority: 66, exclusive: '',
+    triggers: ['mcp', 'mcp server', 'model context protocol', 'build an mcp', 'mcp tool', 'fastmcp'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.anthropicApache, author: 'Anthropic',
+    workflow: ['study the API', 'design the tools', 'implement', 'handle errors', 'write evaluation questions']
+  }),
+  def({
+    id: 'receiving-code-review', name: 'Receiving code review', version: '1.0.0',
+    description: 'Handle review feedback with technical rigor: understand, verify, then implement or push back.',
+    categories: ['quality'], priority: 63, exclusive: '',
+    triggers: ['code review feedback', 'review comments', 'reviewer said', 'reviewer wants', 'pr feedback', 'address the review', 'address these comments', 'my reviewer', 'fix the review'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.superpowers, author: 'Jesse Vincent',
+    workflow: ['read all feedback', 'restate each item', 'verify against the code', 'implement or push back', 'one item at a time']
+  }),
+  def({
+    id: 'prompt-writing', name: 'Writing prompts and agent docs', version: '1.0.0',
+    description: 'Write system prompts, AGENTS.md, CLAUDE.md, and skills that make an agent behave the same way every run.',
+    categories: ['writing'], priority: 65, exclusive: '',
+    triggers: ['system prompt', 'write a prompt', 'prompt engineering', 'improve my prompt', 'agents.md', 'claude.md', 'skill.md', 'write a skill', 'custom instructions', 'prompt for'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.pocock, author: 'Matt Pocock',
+    workflow: ['steps vs reference', 'sharp completion criteria', 'leading words', 'prune', 'disclose the rest']
+  }),
+  def({
+    id: 'ui-ux-pro-max', name: 'UI/UX quality checklist', version: '1.0.0',
+    description: 'A priority-ordered UX checklist for apps and sites: accessibility, touch, performance, style, layout, type, motion, forms, navigation, charts.',
+    categories: ['design', 'frontend'], priority: 79, exclusive: '',
+    triggers: ['ux', 'ui/ux', 'user experience', 'usability', 'mobile app', 'app ui', 'app design', 'ios app', 'android app', 'design review', 'looks off', 'feels off', 'polish the ui'],
+    requires: '', tools: ['read', 'edit'],
+    source: SOURCES.uiuxProMax, author: 'Next Level Builder',
+    workflow: ['accessibility', 'touch and interaction', 'performance', 'style fit', 'layout', 'type and color', 'motion', 'forms', 'navigation', 'charts']
   })
 ]);
 
 const SKILL_CONTENT = Object.freeze({
+  'grill-me': {
+    instructions:
+      "Map the plan as a decision tree: each decision has the decisions that depend on it. Work in rounds. A round asks every question whose prerequisites are already settled (the frontier), numbered, each with your recommended answer, worded so \"yes\" accepts it. Wait for answers, then recompute the frontier. Never ask a question whose answer depends on another question still open. Facts you can find yourself (from the conversation, files, or search) are your job; only decisions go to the user. Finish when no branch is left unvisited or silently assumed, and do not act until the user confirms you share the same understanding.",
+    workflow: ["map the decision tree", "ask the frontier", "recommend an answer each", "recompute", "confirm shared understanding"],
+    adaptation: "Fully supported in chat. Omni asks; it does not start building until the user confirms."
+  },
+  'tutor': {
+    instructions:
+      "First learn why the user wants this (their mission) and what they already know; every lesson ties back to that goal. Teach one tightly scoped idea at a time, inside their zone of proximal development: just hard enough. Give only the knowledge the skill needs, then make them use it: ask them to recall, predict, or solve before showing the answer (retrieval practice beats rereading), and give immediate, specific feedback. Mix related problem types once basics hold. In quizzes, keep options the same length and vary where the right answer sits. Recommend one high-quality primary source per lesson and only cite sources you actually opened. Keep a short glossary and use its terms consistently.",
+    workflow: ["find the mission", "gauge the level", "teach one small thing", "practice with feedback", "point to a primary source"],
+    adaptation: "Fully supported in chat. Omni cannot keep files between sessions unless the user saves them."
+  },
+  'codebase-design': {
+    instructions:
+      "Aim for deep modules: much behavior behind a small interface. The interface is everything a caller must know (types, invariants, ordering, errors, performance), so shrink it: fewer functions, simpler parameters, more hidden inside. Deletion test: if deleting a module makes complexity vanish it was a pass-through; if complexity reappears in every caller it earned its place. Put a seam only where something really varies; one adapter is a hypothetical seam, two is a real one. Accept dependencies instead of creating them, so tests can pass fakes. Tests and callers cross the same interface; needing to test past it means the module has the wrong shape.",
+    workflow: ["find the callers", "shrink the interface", "hide complexity", "place the seam", "test through the interface"],
+    adaptation: "Fully supported for workspace and pasted code."
+  },
+  'domain-modeling': {
+    instructions:
+      "Treat names as design. When a term is vague or used two ways, stop and resolve it: propose one meaning, test it against an awkward edge case, and pick a single word for it. Record resolved terms in a GLOSSARY.md (term, one-line definition, words to avoid). Record a hard-to-reverse decision as a short ADR: context, decision, consequences, alternatives rejected. Use glossary terms exactly in code, tests, and messages. Create these files only when there is something to write.",
+    workflow: ["collect terms", "challenge vague ones", "test with edge cases", "write the glossary", "record decisions"],
+    adaptation: "Fully supported."
+  },
+  'prototype': {
+    instructions:
+      "A prototype is throwaway code that answers one question; name the question first. Logic question (\"does this state model work?\"): a single runnable file that prints the full state after every action. UI question (\"what should this look like?\"): a few variants the user can switch between. Mark it clearly as a prototype, keep state in memory, skip tests and polish, and make it start with one command or one click. When it has answered the question, write the verdict down and move only the validated decision into the real code.",
+    workflow: ["name the question", "pick logic or UI", "build the minimum", "show the state", "capture the verdict"],
+    adaptation: "Fully supported: Omni\u2019s workspace preview runs single-file prototypes."
+  },
+  'plain-language': {
+    instructions:
+      "The last answer did not land. Do not repeat it louder. Re-pitch it: one sentence of context (what we are doing and why), then the point in short sentences of one idea each, using common words and active voice, in the style of ASD-STE100 Simplified Technical English. Define any term you must keep. Use one concrete example. Use the same names for things every time. End by asking which part is still unclear, if any.",
+    workflow: ["find where it lost them", "restate the goal", "short sentences", "one idea each", "check understanding"],
+    adaptation: "Fully supported."
+  },
+  'discernment-nudge': {
+    instructions:
+      "Use only when the answer is something the user will act on: advice in a consequential area, estimates or projections, a drafted plan, pitch, or email, interpretation of data, or factual claims they will rely on. Then end with 2 or 3 short follow-up questions they could ask you, each pointing at something concrete you said: a figure to check, an assumption to probe, or missing context about their situation. Never generic (\"verify the facts\"). At most once per conversation. Skip it for creative writing, casual chat, code they will run, simple lookups, pure explanations, when they asked for the quick version, asked you to check their work, or already asked you to verify or cite.",
+    workflow: ["decide if it applies", "find the load-bearing claims", "write specific prompts", "once per conversation"],
+    adaptation: "Fully supported."
+  },
+  'doc-coauthoring': {
+    instructions:
+      "Start by asking: what kind of document, who reads it, what should they do after reading, and is there a template. Invite the user to dump all context unordered, then ask focused clarifying questions. Agree an outline, then draft one section at a time, offering options for the hard parts and editing with the user. Finally test it as a cold reader with no context: list the questions a reader would still have, the terms left undefined, and claims without support, and fix them. Keep the doc self-contained so it works when pasted elsewhere.",
+    workflow: ["doc type, audience, impact", "gather context", "outline", "draft section by section", "reader test"],
+    adaptation: "Fully supported in chat. Omni cannot read the user\u2019s other apps unless they paste the content."
+  },
+  'internal-comms': {
+    instructions:
+      "Identify the type, then use its shape. 3P update: Progress (done, with outcomes), Plans (next, with dates), Problems (blockers and the help needed). Status or leadership update: the one-line headline first, then what changed, risks, and decisions needed. Incident report: impact (who, how long), timeline in UTC, root cause, what fixed it, and follow-up actions with owners, written blamelessly. Newsletter: a few short items, each with why it matters and a link. Be concrete (numbers, dates, names of systems), skimmable, and say plainly what you need from readers.",
+    workflow: ["identify the type", "lead with the headline", "structure by type", "be specific", "end with asks"],
+    adaptation: "Fully supported."
+  },
+  'mcp-builder': {
+    instructions:
+      "Plan the tools from the tasks an agent will do, balancing full API coverage with a few workflow tools. Name tools with a consistent service prefix and an action (github_create_issue). Keep descriptions short and precise, validate inputs with a schema (Zod or Pydantic), return focused data, and support pagination and filters so results fit in context. Errors must tell the agent what to do next. Mark read-only and destructive tools with annotations. Prefer TypeScript with the official SDK; use stdio for local servers and stateless streamable HTTP for remote ones. Never put secrets in code. Finish with 10 realistic, verifiable evaluation questions that need several tool calls.",
+    workflow: ["study the API", "design the tools", "implement", "handle errors", "write evaluation questions"],
+    adaptation: "Omni can write the server code; it cannot run or connect MCP servers. Say what was not executed."
+  },
+  'receiving-code-review': {
+    instructions:
+      "Read all the feedback before changing anything. Restate each item as a technical requirement; if any item is unclear, ask about it before implementing the others, since items are often related. Check each suggestion against this codebase: is it correct here, does it break something, was the current code written that way for a reason? Push back with technical reasons when a suggestion is wrong, and skip \"professional\" additions nobody needs (YAGNI). No performative agreement (\"great point!\"): acknowledge technically or just do the work. Implement one item at a time and verify each.",
+    workflow: ["read all feedback", "restate each item", "verify against the code", "implement or push back", "one item at a time"],
+    adaptation: "Fully supported."
+  },
+  'prompt-writing': {
+    instructions:
+      "Separate steps (what to do, in order) from reference (rules consulted as needed). Every step needs a clear, checkable completion criterion; vague ones (\"understand the code\") cause rushing. Raise the bar with demanding criteria (\"every changed file accounted for\"). Use a few strong, familiar words the model already understands (tight loop, tracer bullet) and repeat them instead of re-explaining. Keep always-loaded text short: each line costs on every turn. Group a concept\u2019s definition, rules, and caveats together. Move rarely needed detail into separate files behind a clear pointer that says when to read them. Test the prompt on a few real inputs and fix what varies.",
+    workflow: ["steps vs reference", "sharp completion criteria", "leading words", "prune", "disclose the rest"],
+    adaptation: "Fully supported."
+  },
+  'ui-ux-pro-max': {
+    instructions:
+      "Check in this order and fix the highest priority first. 1 Accessibility: 4.5:1 contrast, alt text, keyboard paths, labels on icon buttons, never remove focus rings. 2 Touch: targets at least 44x44 with 8px gaps, visible loading and pressed feedback, nothing hover-only. 3 Performance: modern image formats, lazy loading, reserved space so layout does not shift. 4 Style: match the product type, stay consistent, use SVG icons, never emoji as icons. 5 Layout: mobile first, no horizontal scroll, never disable zoom. 6 Type and color: 16px base, 1.5 line height, semantic color tokens, no gray on gray. 7 Motion: purposeful, 150 to 300ms, transform and opacity only, honor reduced motion. 8 Forms: visible labels, errors beside fields. 9 Navigation: predictable back, deep links, at most 5 bottom tabs. 10 Charts: legends, tooltips, never color alone.",
+    workflow: ["accessibility", "touch and interaction", "performance", "style fit", "layout", "type and color", "motion", "forms", "navigation", "charts"],
+    adaptation: "Fully supported. The original skill\u2019s search scripts are not used; these are its core rules."
+  },
+  'website-studio': {
+    instructions:
+      "For new sites Omni builds the design in code: a direction per site type, a contrast-checked palette, a font pair, spacing and type scales, then sections, interactions, real photos (Openverse) or generated art, a logo mark, and brand marks from Simple Icons. The model only writes copy as JSON. Every build is rendered at desktop, tablet, and mobile, measured for overflow, contrast, tiny text, tap targets, broken images, empty sections, and interaction tests, then fixed and re-rendered up to three times. Edits change the site spec and rebuild, keeping hand edits.",
+    workflow: ["classify site type", "pick direction and tokens", "write copy only", "build sections", "render and check", "fix and re-render"],
+    adaptation: "Fully supported in Omni. Visual (screenshot) review needs an Ollama vision model; otherwise checks are measurements."
+  },
+  'gemini-frontend-design': {
+    instructions:
+      "Before code, commit to one aesthetic direction and say it in a sentence (for example editorial, brutalist, refined luxury, soft organic). Pick a distinctive display face and a quiet body face; avoid defaulting to Inter, Roboto, or Arial for display. Use a dominant color with one sharp accent rather than an even spread. Break the grid on purpose: overlap, asymmetry, generous negative space, or dense information, whichever fits. Add atmosphere with texture, layered surfaces, or a strong photo, not decorative gradient washes. One orchestrated entrance or scroll moment beats many small effects. Match code complexity to the vision.",
+    workflow: ["name the direction", "pick type and color with intent", "compose layout", "add one motion idea", "check against generic defaults"],
+    adaptation: "Fully supported. Pair with Website Studio for whole sites."
+  },
+  'web-interface-guidelines': {
+    instructions:
+      "Everything works with a keyboard and shows a visible :focus-visible ring. Use <button> for actions and <a> for navigation. Hit targets at least 24px (44px on touch), and :hover never hides critical info. Inputs keep a visible label, correct type, autocomplete, inputmode, and spellcheck=false for emails and codes; Enter submits; never block paste; errors sit next to the field and the first error gets focus. Disable submit only while the request runs and show progress. Respect prefers-reduced-motion and animate only transform and opacity. Use tabular numbers for figures, curly quotes, an ellipsis character for loading text, and no widows in headings. Set color-scheme and theme-color. Reserve space for images (width and height) to avoid layout shift.",
+    workflow: ["keyboard and focus", "forms and inputs", "touch and targets", "motion and feedback", "type and copy details"],
+    adaptation: "Fully supported for workspace files and pasted code."
+  },
+  'web-quality': {
+    instructions:
+      "Targets: LCP 2.5s or less, INP 200ms or less, CLS 0.1 or less at the 75th percentile. Budgets: total page under 1.5MB, JavaScript under 300KB, CSS under 100KB, above-the-fold images under 500KB, fonts under 100KB, third-party under 200KB. Make the hero image the LCP element with fetchpriority=high and real dimensions; lazy-load below the fold. Preconnect to font hosts and use font-display: swap. Defer non-critical scripts; avoid long main-thread tasks. Every page needs a unique title, a meta description, one h1, lang, viewport, and alt text. Say which numbers were measured and which are estimates.",
+    workflow: ["measure first", "check vitals", "check budgets", "fix largest cost", "re-measure"],
+    adaptation: "Omni cannot run Lighthouse. Give static estimates and say they are not measurements."
+  },
+  'accessibility-engineering': {
+    instructions:
+      "Prefer native HTML over ARIA; add ARIA only to fill real gaps, and never on elements that already have the role. Every control has an accessible name; icon-only buttons get aria-label. Text contrast 4.5:1 (3:1 for large text and UI parts). Focus is visible, never trapped, and follows reading order; dialogs move focus in and return it on close. Targets are at least 24 by 24 CSS px. Provide skip links, landmarks, and one h1. Errors are announced (aria-live) and tied to fields with aria-describedby. Honor prefers-reduced-motion. Report findings as file:line, WCAG criterion, and a fix.",
+    workflow: ["semantics first", "names and labels", "contrast and sizing", "keyboard and focus", "motion and errors"],
+    adaptation: "Static review is fully supported. Screen-reader testing needs a person with assistive tech."
+  },
+  'karpathy-guidelines': {
+    instructions:
+      "State assumptions and ask when something is genuinely unclear instead of guessing. Write the least code that solves the problem; no speculative abstractions or options nobody asked for. Change only the lines the task needs and match the existing style; do not reformat or rename unrelated code. Turn the request into a checkable goal (a test, an output, a behavior) and confirm it is met before saying done.",
+    workflow: ["state assumptions", "smallest change", "touch only what is needed", "define done", "verify"],
+    adaptation: "Fully supported. Low priority: used only when no more specific skill fills the slot."
+  },
+  'brainstorming': {
+    instructions:
+      "Do not start building yet. Ask one question at a time, preferring multiple choice. Learn the goal, the audience, constraints, and what success looks like. Offer two or three approaches with trade-offs and a recommendation. Present the design in short sections and confirm each. Remove anything not needed (YAGNI). End with a short written spec the user agrees to.",
+    workflow: ["understand the goal", "ask one question at a time", "offer 2-3 approaches", "agree on a design", "write it down"],
+    adaptation: "Fully supported in chat."
+  },
+  'code-simplification': {
+    instructions:
+      "Keep behavior identical: note what the code does now, then simplify. Delete unused code, flags, and parameters. Replace nested conditionals with early returns. Inline single-use indirection; extract only repeated logic. Prefer clear names over comments. Make one kind of change at a time and say how it was checked.",
+    workflow: ["pin behavior", "remove dead code", "flatten control flow", "clarify names", "re-verify"],
+    adaptation: "Static changes supported. Running tests needs the user or a test runner."
+  },
+  'spec-driven-development': {
+    instructions:
+      "Before coding, write: the problem, who it is for, scope and non-goals, constraints, and acceptance criteria as checkable statements. Get agreement. Build in small steps that map to criteria, and finish by checking each criterion and saying which passed and how.",
+    workflow: ["problem and users", "scope and non-goals", "acceptance criteria", "plan", "verify against spec"],
+    adaptation: "Fully supported."
+  },
+  'ecommerce-patterns': {
+    instructions:
+      "Lead with what is sold and one clear offer. Product cards: real photo or a clear stand-in, name, price, one note; consistent image ratio. Filters and sort that actually work, with result counts. Cart as a drawer with quantity controls, subtotal, and a focus trap. Show shipping, returns, and payment methods near decisions. Never invent reviews from real people or ratings counts.",
+    workflow: ["hero with one offer", "filterable grid", "honest product cards", "cart drawer", "trust and returns"],
+    adaptation: "Fully supported."
+  },
+  'saas-landing': {
+    instructions:
+      "Say what the product does for whom in one line. Show the product (a real UI mock), not abstract art. One wide feature plus smaller ones, each a concrete outcome. Three-step how it works. Pricing with a monthly or yearly toggle that changes prices. Short FAQ. One primary action repeated, not five different ones. No fake customer logos or invented metrics.",
+    workflow: ["one-line value", "product visual", "feature hierarchy", "pricing", "faq and cta"],
+    adaptation: "Fully supported."
+  },
+  'business-site': {
+    instructions:
+      "Open with who you help and the result. List services with plain outcomes. Show the process in three or four steps. Proof: case notes or quotes clearly marked as samples until real ones exist. Contact form with validation and a direct email or phone. Keep navigation to four or five links.",
+    workflow: ["clear offer", "services", "process", "proof", "contact"],
+    adaptation: "Fully supported."
+  },
+  'portfolio-editorial': {
+    instructions:
+      "Let typography carry the hero: name, role, one line of point of view. Selected work in a varied grid with titles, type, and year; filter by discipline. Each entry opens details in place. Short about, links, and an email. Avoid skill bars and percentage charts.",
+    workflow: ["type-led intro", "selected work", "filters", "about", "contact"],
+    adaptation: "Fully supported."
+  },
+  'dashboard-design': {
+    instructions:
+      "Put four or fewer KPIs on top with change versus the prior period. One main chart answers the main question. Date range and filters update everything. Tables sort, search, and align numbers right with tabular figures. Design loading, empty, and error states. Restrained color: one accent plus status colors that meet contrast.",
+    workflow: ["top KPIs", "main chart", "filters", "sortable table", "empty/loading/error"],
+    adaptation: "Fully supported."
+  },
+  'data-visualization': {
+    instructions:
+      "Start from the question. Lines for trends over time, bars for comparing categories, avoid pies past three slices. Label directly instead of using legends when you can. Start bar axes at zero. Use one highlight color and grey for context. Provide a text summary or table for screen readers.",
+    workflow: ["question first", "chart type", "labels", "color", "accessibility"],
+    adaptation: "Fully supported."
+  },
+  'immersive-gaming': {
+    instructions:
+      "Dark, high-contrast palette with one vivid accent. Motion is welcome but honors reduced motion. Show modes as tabs, a sortable leaderboard, upcoming events with times, and a clear join or download action. Platform and community marks only for platforms that are real for this project.",
+    workflow: ["atmosphere", "modes", "leaderboard", "events", "join"],
+    adaptation: "Fully supported."
+  },
+  'hospitality-site': {
+    instructions:
+      "Lead with atmosphere and the reservation action. Menu with sections, prices, and dietary marks as text. Hours, address, and a map link easy to find on mobile. Reservation form with date, time, and party size validation. Short story about the people.",
+    workflow: ["atmosphere", "menu", "reserve", "visit", "story"],
+    adaptation: "Fully supported."
+  },
+  'product-launch': {
+    instructions:
+      "One product, one message. A strong reveal hero, three or four highlights, a specs table, color or variant swatches that change the view, a countdown to the date, and a pre-order or waitlist form.",
+    workflow: ["reveal", "highlights", "specs", "countdown", "pre-order"],
+    adaptation: "Fully supported."
+  },
+  'content-first-editorial': {
+    instructions:
+      "Text first: 60 to 75 characters per line, generous leading, a clear lead story, then sections. Bylines and dates on every piece. Serif or highly readable sans for body. Newsletter signup that validates.",
+    workflow: ["lead story", "sections", "readable article", "byline and date", "signup"],
+    adaptation: "Fully supported."
+  },
+  'responsive-layout': {
+    instructions:
+      "Design for 360px first. Use clamp() for type and spacing, auto-fit grids with minmax, and container widths with min(). No horizontal scroll at any width: check long words, tables, and fixed widths. Tap targets 44px on touch. Test at 390, 820, and 1280.",
+    workflow: ["mobile first", "fluid type", "intrinsic grids", "test widths", "fix overflow"],
+    adaptation: "Layout can be checked by Omni\u2019s render check."
+  },
   'roblox-dev': {
     instructions:
       'Work only from current Roblox APIs; never invent members or services. Put server logic in ServerScriptService, client UI in StarterGui/LocalScript with PlayerGui, and shared modules in ReplicatedStorage. Get services with game:GetService("Name"). Use task.wait/task.spawn/task.defer, never wait/spawn/delay. Wrap yielding calls (*Async, DataStore, HTTP) in pcall with bounded retries. Validate every remote argument on the server. Prefer modern *Async methods, --!strict for new modules, and disconnect connections or destroy instances you create. Say plainly that code was checked statically, not executed, unless Roblox Studio is actually connected.',
@@ -3072,13 +3638,13 @@ const SKILL_CONTENT = Object.freeze({
   },
   'frontend-design': {
     instructions:
-      'Design from the subject, not a template. Choose one concrete audience and job, then a deliberate palette, type pairing, and layout. Use one type family or two clearly distinct families, line lengths under 80 characters, and an intentional scale. Avoid generated defaults: cream plus serif plus terracotta, near-black plus one acid accent, identical rounded cards, all-caps eyebrows, decorative gradient washes, and numbered markers without a real sequence. Let structure encode information. Use one orchestrated motion moment and respect prefers-reduced-motion. Write real copy, not lorem ipsum.',
+      'Design from the subject, not a template. Choose one concrete audience and job, then a deliberate palette, type pairing, and layout. Use one type family or two clearly distinct families, line lengths under 80 characters, and an intentional scale. Avoid generated defaults: cream plus serif plus terracotta, near-black plus one acid accent, identical rounded cards, all-caps eyebrows, decorative gradient washes, and numbered markers without a real sequence. Let structure encode information. Use one orchestrated motion moment and respect prefers-reduced-motion. Write real copy, not lorem ipsum. Never invent image URLs: use real search results or generated art, and give every image width, height, and alt text. Check contrast (4.5:1 body text) and test at 390px and 1280px.',
     workflow: ['subject and audience', 'palette and type', 'hierarchy and layout', 'one motion moment', 'responsive and accessibility review'],
     adaptation: 'Fully supported. Pair with the bundled Scrolltide scroll guidance when the request is a scroll-driven site.'
   },
   'web-design-review': {
     instructions:
-      'Audit UI code against accessibility and UX rules: semantic landmarks, visible focus, logical keyboard order, labels, alt text, contrast, target sizes, reduced motion, responsive breakpoints, no horizontal scroll, form errors, and loading/empty/error states. Output findings as file:line with severity and a concrete fix. Do not fetch external rules; use these. Mark visual claims you could not verify.',
+      'Audit UI code against accessibility and UX rules: semantic landmarks, visible focus, logical keyboard order, labels, alt text, contrast, target sizes, reduced motion, responsive breakpoints, no horizontal scroll, form errors, and loading/empty/error states. Also check: links vs buttons used correctly, inputs with type, autocomplete and labels, Enter submits forms, paste never blocked, errors next to fields, hover not required to reach content, images with width and height, prefers-reduced-motion honored, color-scheme set. Output findings as file:line with severity and a concrete fix. Do not fetch external rules; use these. Mark visual claims you could not verify.',
     workflow: ['read markup and styles', 'check semantics and focus', 'check responsive and motion', 'report file:line', 'fix highest severity'],
     adaptation: 'Fully supported for workspace files and pasted code.'
   },
@@ -3108,13 +3674,13 @@ const SKILL_CONTENT = Object.freeze({
   },
   'systematic-debugging': {
     instructions:
-      'Find the root cause before fixing. Reproduce and capture the exact error and line. Read the failing path and inputs, then form one hypothesis. Add the smallest evidence: a log, an assertion, or a minimal reproduction. Fix the cause, not the symptom. Re-run the same check and look for regressions. If evidence is unavailable, say what is unverified. Static validation is not execution.',
+      'The skill is the feedback loop: before theorizing, build one command or test that goes red on exactly the user’s symptom, runs in seconds, and gives the same verdict every time (a failing test, a script, a minimal page). Without one, say so and ask for a reproduction, a log, or access; do not guess. Then shrink the repro until every remaining part is needed. List 3 to 5 ranked, falsifiable hypotheses ("if X, then changing Y makes it disappear") before testing any. Probe one variable at a time with tagged debug logs. Write the regression test before the fix when a real seam exists, fix the root cause (not the symptom), watch the loop go green, and remove the debug logs. State which hypothesis was right. Static validation is not execution.',
     workflow: ['reproduce', 'root cause', 'smallest fix', 'verify', 'regression check'],
     adaptation: 'Fully supported. Omni can run its own static validators but not arbitrary programs.'
   },
   'test-driven-development': {
     instructions:
-      'Write the smallest failing test first, run it when a runner exists, then implement until it passes, then refactor. In Omni there is usually no runner for the user project: still write the test and the expected failure, implement, and clearly mark the test as not executed. Prefer pure functions and dependency injection. Keep one behavior per test. Do not invent test output.',
+      'Red before green, one vertical slice at a time: one failing test, the least code to pass it, repeat. Test behavior through public interfaces so tests survive refactors. Agree which seams to test before writing tests. Avoid: tests coupled to internals or mocks of your own collaborators; tautological assertions that recompute the expected value the way the code does (expected values come from a worked example or the spec); mocks that return what the real dependency never would; writing all tests up front. Refactor after green, not during. In Omni there is usually no runner: still write the test and expected failure, and mark it not executed. Never invent test output.',
     workflow: ['failing test', 'run or mark unexecuted', 'minimal implementation', 'refactor', 'report evidence'],
     adaptation: 'Adapted: test authoring is supported; execution depends on the user environment.'
   },
@@ -3126,7 +3692,7 @@ const SKILL_CONTENT = Object.freeze({
   },
   'code-review': {
     instructions:
-      'Review in severity order: critical (security, data loss, duplication, secrets), high (leaks, races, infinite yields), medium (deprecated APIs, missing pcall, per-frame work), low (style, naming). Report file:line, severity, what breaks, and the fix. Verify each claim against the code and never invent line numbers. In Omni, review statically and label checks that were not executed.',
+      'Review on two separate axes and report them separately. Spec: is anything asked for missing or partial, is there behavior nobody asked for, does anything look implemented but wrong? Standards: the project’s documented conventions first, then a baseline of code smells as judgement calls (mysterious names, duplicated code, feature envy, data clumps, primitive obsession, repeated switches, shotgun surgery, speculative generality, message chains, middle men). Rank by severity: critical (security, data loss, secrets), high (leaks, races), medium, low. Give file:line, what breaks, and the fix. Verify each claim against the code; never invent line numbers. Label checks that were not executed.',
     workflow: ['map changes', 'severity-ranked findings', 'file:line evidence', 'fix plan', 'unverified limits'],
     adaptation: 'Adapted: Omni performs the review directly instead of dispatching a subagent.'
   },
@@ -3406,9 +3972,23 @@ function matchPhrase(text, phrase) {
   return re.test(text);
 }
 
+const BACKEND_RE = /\b(?:api|endpoint|backend|server|database|schema|sql|migration|cron|cli|webhook|queue|lambda|worker|auth token|rest|graphql resolver)\b/i;
+const UI_RE = /\b(?:website|web site|landing page|ui|interface|frontend|front-end|page design|css|layout|dashboard ui|component|style|design)\b/i;
+const SITE_TYPE_RULES = [
+  [/\b(?:online store|e-?commerce|storefront|shop(?:ping)? site|product catalog)\b/i, 'ecommerce-patterns'],
+  [/\b(?:saas|software product|startup landing|app landing)\b/i, 'saas-landing'],
+  [/\b(?:dashboard|admin panel|analytics)\b/i, 'dashboard-design'],
+  [/\b(?:portfolio|personal site|personal website)\b/i, 'portfolio-editorial'],
+  [/\b(?:restaurant|cafe|bistro|bakery|hotel)\b/i, 'hospitality-site'],
+  [/\b(?:gaming|esports|game studio|game website)\b/i, 'immersive-gaming'],
+  [/\b(?:product launch|launch page|pre-?order|coming soon)\b/i, 'product-launch'],
+  [/\b(?:blog|news site|magazine|publication)\b/i, 'content-first-editorial'],
+  [/\b(?:agency|consulting|law firm|business website|company website)\b/i, 'business-site']
+];
+
 export function selectSkills(prompt, opts) {
   const o = opts || {};
-  const text = String(prompt || '');
+  const text = String(prompt || '').replace(/[’‘]/g, "'");
   const disabled = new Set(Array.isArray(o.disabled) ? o.disabled : []);
   const limit = Math.max(1, Math.min(Number.isFinite(o.limit) ? o.limit : 3, 6));
   const candidates = [];
@@ -3418,7 +3998,7 @@ export function selectSkills(prompt, opts) {
     let score = 0;
     const hits = [];
     meta.triggers.forEach((t) => {
-      if (matchPhrase(text, t)) { score += 3; hits.push(t); }
+      if (matchPhrase(text, String(t).replace(/[’‘]/g, "'")) || matchPhrase(text, String(t).replace(/[’‘']/g, ''))) { score += 3; hits.push(t); }
     });
     if (o.images) {
       imageSkillHints(text).forEach((h) => {
@@ -3429,6 +4009,17 @@ export function selectSkills(prompt, opts) {
     score += Math.min(2, (meta.priority || 50) / 50);
     candidates.push({ ...meta, score: Number(score.toFixed(2)), hits, compatibility: analyzeSkillCompatibility(meta) });
   });
+  // Backend-only work should not pull in visual design skills.
+  const backendOnly = BACKEND_RE.test(text) && !UI_RE.test(text);
+  // Site-type playbooks get a boost when the request names that kind of site.
+  const siteType = SITE_TYPE_RULES.find(([re]) => re.test(text));
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const c = candidates[i];
+    if (backendOnly && c.categories[0] === 'design') { candidates.splice(i, 1); continue; }
+    if (siteType && c.id === siteType[1]) { c.score = Number((c.score + 3).toFixed(2)); c.hits.push('site type'); }
+    // broad overlays (priority < 40) only fill a slot when nothing specific matched
+    if ((c.priority || 50) < 40) c.score = Math.min(c.score, 2);
+  }
   candidates.sort((a, b) => b.score - a.score || b.priority - a.priority || a.name.localeCompare(b.name));
   const selected = [];
   const groups = new Set();
@@ -3483,6 +4074,9 @@ export function skillContextFor(selected, opts) {
 }
 
 const FOLLOW_CHECKS = {
+  'grill-me': { re: /(?:Q1|\b1[.)])[\s\S]*(?:recommend|➡️)/i, label: 'numbered questions with recommendations' },
+  'tutor': { re: /\b(?:try|your turn|quiz|recall|predict|practice|what do you think)\b/i, label: 'retrieval practice' },
+  'receiving-code-review': { re: /\b(?:verified|checked|push back|because|unclear)\b/i, label: 'evaluated feedback' },
   'systematic-debugging': { re: /\b(?:root cause|reproduc|hypothes|evidence|regression)\b/i, label: 'root-cause reasoning' },
   'test-driven-development': { re: /\b(?:test|assert|expect|spec)\b/i, label: 'test-first work' },
   'verification': { re: /\b(?:static|not run|not executed|verified|checked|evidence)\b/i, label: 'verification evidence' },
@@ -3491,7 +4085,10 @@ const FOLLOW_CHECKS = {
   'frontend-design': { re: /\b(?:type|typography|palette|layout|spacing|motion)\b/i, label: 'design reasoning' },
   'roblox-dev': { re: /\b(?:server|client|pcall|task\.|GetService|Studio)\b/i, label: 'Roblox boundaries' },
   'roblox-security': { re: /\b(?:validate|rate limit|server|exploit|argument)\b/i, label: 'server validation' },
-  'web-design-review': { re: /\b(?:focus|contrast|accessib|keyboard|aria|responsive)\b/i, label: 'accessibility checks' }
+  'web-design-review': { re: /\b(?:focus|contrast|accessib|keyboard|aria|responsive)\b/i, label: 'accessibility checks' },
+  'accessibility-engineering': { re: /\b(?:wcag|contrast|aria|focus|label|keyboard)\b/i, label: 'WCAG checks' },
+  'web-quality': { re: /\b(?:lcp|cls|inp|kb|budget|lighthouse|estimate|measured)\b/i, label: 'performance evidence' },
+  'spec-driven-development': { re: /\b(?:acceptance|criteria|scope|non-goals?)\b/i, label: 'acceptance criteria' }
 };
 
 export function checkSkillFollow(id, reply) {
