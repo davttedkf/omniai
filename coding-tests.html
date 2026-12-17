@@ -29,35 +29,39 @@ button{border:1px solid var(--line);border-radius:9px;background:#1a232d;color:v
 </header>
 <div class="intro">
   <h2>Deterministic coding evaluation</h2>
-  <p>Every case runs against the real validator used by the app: Luau/Roblox API checks, JavaScript undefined identifiers, Python indentation, JSON, HTML, and CSS. Nothing here contacts a model, so results are reproducible and free.</p>
+  <p>Most cases run against the real validator used by the app: Luau/Roblox syntax, API names, constructor arity, property types, GUI logic, client/server boundaries, project context, JavaScript undefined identifiers, Python indentation, JSON, HTML, and CSS. A small behaviour group checks the website-design skill, topic switching, and guided thinking. Nothing here contacts a model, so results are reproducible and free.</p>
 </div>
 <div class="stats">
-  <div class="stat"><strong id="total">30</strong><span>Total tests</span></div>
+  <div class="stat"><strong id="total">—</strong><span>Total tests</span></div>
   <div class="stat"><strong id="passed" style="color:var(--green)">–</strong><span>Passed</span></div>
   <div class="stat"><strong id="failed" style="color:var(--red)">–</strong><span>Failed</span></div>
   <div class="stat"><strong id="rate">–</strong><span>Pass rate</span></div>
 </div>
 <div class="bar"><i id="bar"></i></div>
-<div class="list" id="list"><div class="reason">Press “Run 30 tests” to execute the suite.</div></div>
-<div class="note"><strong>What this proves:</strong> the static validators accept the 20 correct fixtures and reject the 10 deliberately broken ones with the expected diagnostic. It does not execute the code or prove runtime behavior, and it is not a substitute for Studio or a compiler.</div>
+<div class="list" id="list"><div class="reason">Press “Run all tests” to execute the suite.</div></div>
+<div class="note" id="note"><strong>What this proves:</strong> the static validators accept the correct fixtures and reject the deliberately broken ones with the expected diagnostic. It does not execute the code or prove runtime behavior, and it is not a substitute for Studio or a compiler. The permanent benchmark requires all 17 defects in the original broken Roblox UI script to be detected while the bundled corrected implementation validates with zero errors.</div>
 <div class="footer">Related: <a href="./intelligence-lab.html">Intelligence Lab</a> · <a href="./stress-test.html">Stress test</a> · <a href="./index.html">Omni</a></div>
 </div>
 <script type="module">
-import { runFixtureSuite, CODING_EVAL_TESTS } from './omni-codeintel.js';
+import { runFixtureSuite, fixtureSuiteStats, CODING_EVAL_TESTS } from './omni-codeintel.js';
 
 const $ = (id) => document.getElementById(id);
-const langLabel = { luau: 'Luau', javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python', json: 'JSON', html: 'HTML', css: 'CSS' };
+const langLabel = { luau: 'Luau', javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python', json: 'JSON', html: 'HTML', css: 'CSS', 'omni-project': 'Omni project', behaviour: 'Behaviour' };
+const stats = fixtureSuiteStats();
 
 function row(t, i, r) {
+  const stages = r.stages ? ['syntax', 'api', 'logic', 'project'].map((k) => k + ' ' + (r.stages[k]?.errors || 0) + 'e/' + (r.stages[k]?.warnings || 0) + 'w').join(' · ') : '';
+  const extra = r.defects ? ' · defects ' + r.defects.filter((d) => d.detected).length + '/' + r.defects.length : '';
   return '<div class="row"><span class="num">' + String(i + 1).padStart(2, '0') + '</span>' +
     '<div><div class="name">' + t.name + '</div>' +
-    '<div class="meta">' + (langLabel[t.language] || t.language) + ' · checked by ' + r.checkedBy + '</div>' +
-    '<div class="reason">' + (r.pass ? 'Pass — ' : 'Fail — ') + r.reason + '</div></div>' +
+    '<div class="meta">' + (langLabel[t.language] || t.language) + ' · checked by ' + r.checkedBy + extra + '</div>' +
+    '<div class="reason">' + (r.pass ? 'Pass — ' : 'Fail — ') + r.reason + (stages ? '\nStages: ' + stages : '') + '</div></div>' +
     '<span class="state ' + (r.pass ? 'pass' : 'fail') + '">' + (r.pass ? 'PASS' : 'FAIL') + '</span></div>';
 }
 
 $('total').textContent = CODING_EVAL_TESTS.length;
-$('run').textContent = 'Run ' + CODING_EVAL_TESTS.length + ' tests';
+$('run').textContent = 'Run all ' + CODING_EVAL_TESTS.length + ' tests';
+$('note').innerHTML = '<strong>What this proves:</strong> ' + stats.total + ' deterministic fixtures (' + stats.roblox + ' Roblox/Luau) exercise syntax, API, logic, and project-context checks. The permanent benchmark requires all ' + stats.expectedDefects + ' defects in the original broken Roblox UI script to be detected while the bundled corrected implementation validates with zero errors. It does not execute the code or prove runtime behavior, and it is not a substitute for Studio or a compiler.';
 
 $('run').onclick = () => {
   const results = runFixtureSuite();
